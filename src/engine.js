@@ -579,16 +579,18 @@ class GameEngine {
 
   generateContract(slotIdx) {
     const pool = this.getUnlockedItemPool();
-    // Bias toward newer/higher-tier items as slots advance
-    const tierPick = Math.min(pool.length - 1, Math.max(0, pool.length - 1 - ((slotIdx + Math.floor(Math.random() * 2)) % Math.min(3, pool.length))));
-    const itemId = pool[tierPick];
+    // Pick varied items across slots when multiple items are unlocked
+    const idxFromEnd = slotIdx % Math.min(3, pool.length);
+    const itemId = pool[Math.max(0, pool.length - 1 - idxFromEnd)];
     const item = ITEMS[itemId];
-    const corp = CORPORATIONS.find(c => c.focus.includes(itemId)) || CORPORATIONS[slotIdx % CORPORATIONS.length];
-    const scale = 1 + this.stats.runContractsDone * 0.35;
+    const slotTierMult = [0.85, 1.65, 2.8][slotIdx % 3];
+    const corp = CORPORATIONS[slotIdx % CORPORATIONS.length];
+    const scale = (1 + this.stats.runContractsDone * 0.35) * slotTierMult;
     const baseQty = item.tier === 1 ? 30 : item.tier === 2 ? 20 : item.tier === 3 ? 12 : item.tier === 4 ? 6 : 3;
     const target = Math.max(3, Math.round(baseQty * scale));
-    const rewardCredits = Math.round(item.value * target * 1.8 * this.getCreditMult(itemId, false));
-    const rewardData = Math.round(item.dataValue * target * 1.4 * this.getDataMult());
+    const payoutBonus = [1.6, 2.0, 2.5][slotIdx % 3];
+    const rewardCredits = Math.round(item.value * target * payoutBonus * this.getCreditMult(itemId, false));
+    const rewardData = Math.round(item.dataValue * target * (1.2 + slotIdx * 0.3) * this.getDataMult());
     return {
       id: `ct_${Date.now()}_${slotIdx}_${Math.random().toString(36).slice(2, 6)}`,
       corpId: corp.id,
