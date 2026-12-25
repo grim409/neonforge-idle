@@ -290,7 +290,7 @@ export function buildRoof(k, name) {
   k.cyl(-3.6, 1.2, -0.4, 0.52, 1.0, 'y', '#7a4a4a', { seg: 12, p: P.BRICK }).cyl(-3.6, 1.82, -0.4, 0.58, 0.26, 'y', '#5a3440', { seg: 12, r2: 0.1 }).ring(-3.6, 1.0, -0.4, 0.55, 0.06, 'y', C.steel, { seg: 16 });
   // Air handlers with glowing vents
   k.box(3.3, 0, -0.5, 1.3, 0.75, 0.9, C.light, { p: P.PANEL }).box(3.05, 0.2, -0.03, 0.5, 0.36, 0.04, C.ink, { p: P.GRATE }).box(3.6, 0.2, -0.03, 0.4, 0.36, 0.04, C.ink, { p: P.GRATE }).cyl(3.3, 0.8, -0.5, 0.3, 0.12, 'y', C.ink, { seg: 10 });
-  k.box(2.2, 0, 0.5, 0.5, 0.4, 0.5, C.steel, { p: P.PANEL }).cyl(-2.4, 0.3, 0.7, 0.12, 0.6, 'y', '#7a5a5a').cyl(-2.2, 0.2, 0.9, 0.09, 0.4, 'y', '#7a5a5a');
+  k.box(2.02, 0, -0.3, 0.4, 0.36, 0.4, C.steel, { p: P.PANEL }).cyl(-2.08, 0.3, 0, 0.11, 0.6, 'y', '#7a5a5a').cyl(-1.9, 0.2, 0.15, 0.08, 0.4, 'y', '#7a5a5a');
   // The big rooftop sign
   const s = 1 / 9, w = (name.length * 6 - 1) * s;
   for (let x = -w / 2; x <= w / 2 + 0.01; x += w / 6) k.box(x, 0, -1.3, 0.07, 3.1, 0.07, C.steel);
@@ -309,53 +309,59 @@ export function buildSign(k, name) {
 // SENTRY_PARTS in data.js. Everything is sized to read at 18 pixels per unit.
 const AMMO = ['#7ff5e0', '#ffc24a', '#a56bff', '#4fb8ff'];
 export const ammoColor = t => AMMO[t.ammo];
+// Seven mounts across the roof, filled from the middle outwards: x, height, z
+// Every other one stands taller, so neighbours never blur into each other.
+const MOUNTS = [[0, 0.85, 0.35], [-1.34, 0.26, 0.75], [1.34, 0.26, 0.75], [-2.66, 0.72, 0.4], [2.66, 0.72, 0.4], [-3.94, 0.2, 0.85], [3.94, 0.2, 0.85]];
+export const gunScale = t => 0.62 + t.calibre * 0.055;
+// Where every mounted gun pivots, relative to the roof
+export const gunSpots = t => MOUNTS.slice(0, 1 + t.guns).map(([x, y, z]) => [x, y + 0.42 * gunScale(t), z]);
 export function barrelLayout(t) {
-  const n = 1 + t.barrels, wide = 0.22 + t.calibre * 0.035, gap = wide + 0.13;
-  return { xs: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap), wide, len: 0.95 + t.calibre * 0.13 + (t.ammo === 3 ? 0.25 : 0) };
+  return t.barrels ? { xs: [-0.17, 0.17], wide: 0.24, len: 0.86 } : { xs: [0], wide: 0.3, len: 0.86 };
 }
-export function buildTurretBase(k, t) {
-  const pl = t.plating, z = 0.35, metal = pl >= 3 ? '#c9a24e' : C.steel;
-  k.cyl(0, 0.16, z, 0.85, 0.32, 'y', C.steel, { seg: 12 }).cyl(0, 0.36, z, 0.66, 0.1, 'y', C.hazard, { seg: 12, p: P.HAZARD }).cyl(0, 0.6, z, 0.4, 0.5, 'y', C.dark, { seg: 10 }).ring(0, 0.46, z, 0.5, 0.06, 'y', ammoColor(t), { e: 1.4, seg: 14 });
-  // Armour: sandbag-low skirts first, then wings, then a full bunker
-  if (pl >= 1) for (const s of [-1, 1]) k.box(s * 0.78, 0, z + 0.3, 0.5, 0.52, 0.5, metal, { p: P.PANEL, top: C.light }).box(s * 0.78, 0.18, z + 0.57, 0.3, 0.1, 0.03, C.mint, { e: 1.2 });
-  if (pl >= 2) { for (const s of [-1, 1]) k.box(s * 1.24, 0, z + 0.1, 0.5, 0.78, 0.8, '#5d6088', { p: P.PANEL, top: C.light }).box(s * 1.24, 0.78, z + 0.1, 0.34, 0.1, 0.6, metal); k.box(0, 0, z + 0.72, 1.1, 0.34, 0.22, C.hazard, { p: P.HAZARD }); }
-  if (pl >= 3) for (const s of [-1, 1]) k.box(s * 1.66, 0, z, 0.42, 1.06, 0.9, '#6d7099', { p: P.PANEL, top: metal }).box(s * 1.66, 0.3, z + 0.47, 0.16, 0.5, 0.03, C.mint, { e: 1.6 }).box(s * 1.24, 0.88, z, 0.3, 0.2, 0.3, metal);
-  if (pl >= 4) for (const s of [-1, 1]) k.box(s * 1.66, 1.06, z, 0.5, 0.14, 1.0, metal).box(s * 1.66, 1.2, z, 0.22, 0.26, 0.22, C.pale).box(s * 1.66, 1.46, z, 0.28, 0.1, 0.28, C.mint, { e: 2 }).box(s * 0.78, 0.52, z + 0.3, 0.56, 0.1, 0.56, metal);
+export function buildSentryBase(k, t) {
+  const pl = t.plating, s = gunScale(t), metal = pl >= 3 ? '#c9a24e' : '#6d7099', col = ammoColor(t);
+  MOUNTS.forEach(([x, y, z], i) => {
+    if (i > t.guns) { k.box(x, 0, z, 0.74, 0.05, 0.6, C.dark).box(x, 0.05, z, 0.5, 0.03, 0.4, C.hazard, { p: P.HAZARD }); return; }   // a bare pad, waiting
+    k.cyl(x, y * 0.4, z, 0.62 * s, y * 0.8, 'y', C.steel, { seg: 10 }).cyl(x, y * 0.86, z, 0.5 * s, y * 0.22, 'y', C.hazard, { seg: 10, p: P.HAZARD }).cyl(x, y + 0.2 * s, z, 0.26 * s, 0.44 * s, 'y', C.dark, { seg: 8 }).ring(x, y * 0.98, z, 0.4 * s, 0.05, 'y', col, { e: 1.3, seg: 12 });
+    if (pl >= 1) k.box(x, 0, z + 0.62 * s, 0.84 * s, y + 0.1, 0.12, metal, { p: P.PANEL, top: C.light }).box(x, y * 0.5, z + 0.62 * s + 0.07, 0.4 * s, 0.07, 0.02, C.mint, { e: 1.2 });
+  });
+  // Armour along the parapet: battlements, then lit slits, then gold caps
+  if (pl >= 2) for (const x of [-3.28, -2.0, -0.68, 0.68, 2.0, 3.28]) {
+    k.box(x, 0.26, D / 2 + 0.06, 0.6, pl >= 4 ? 0.32 : 0.22, 0.18, '#5d6088', { p: P.PANEL, top: C.light });
+    if (pl >= 3) k.box(x, 0.33, D / 2 + 0.16, 0.34, 0.07, 0.02, C.mint, { e: 1.5 });
+    if (pl >= 4) k.box(x, 0.58, D / 2 + 0.06, 0.68, 0.08, 0.24, '#c9a24e');
+  }
   // Shield pylons at the roof corners
-  if (t.pylons >= 1) for (const s of [-1, 1]) {
-    const h = t.pylons >= 2 ? 1.25 : 0.8;
-    k.box(s * 2.75, 0, 1.05, 0.34, 0.2, 0.34, C.steel).box(s * 2.75, 0.2, 1.05, 0.14, h, 0.14, C.pale).ring(s * 2.75, 0.2 + h * 0.55, 1.05, 0.2, 0.06, 'y', '#4fe6c4', { e: 1.8, seg: 10 }).box(s * 2.75, 0.2 + h, 1.05, 0.26, 0.26, 0.26, '#4fe6c4', { e: 2 });
-    if (t.pylons >= 2) k.ring(s * 2.75, 0.2 + h * 0.85, 1.05, 0.26, 0.06, 'y', '#4fe6c4', { e: 1.8, seg: 10 });
+  if (t.pylons >= 1) for (const q of [-1, 1]) {
+    const h = t.pylons >= 2 ? 1.1 : 0.7, x = q * 4.52, z = 1.25;
+    k.box(x, 0, z, 0.3, 0.2, 0.3, C.steel).box(x, 0.2, z, 0.12, h, 0.12, C.pale).ring(x, 0.2 + h * 0.55, z, 0.18, 0.06, 'y', '#4fe6c4', { e: 1.8, seg: 10 }).box(x, 0.2 + h, z, 0.22, 0.22, 0.22, '#4fe6c4', { e: 2 });
+    if (t.pylons >= 2) k.ring(x, 0.2 + h * 0.85, z, 0.23, 0.06, 'y', '#4fe6c4', { e: 1.8, seg: 10 });
   }
 }
-// Points up (+y); the renderer rolls it toward its target
-export function buildTurretHead(k, t) {
-  const { xs, wide: w, len } = barrelLayout(t), col = ammoColor(t), r = 0.42 + t.calibre * 0.035 + t.barrels * 0.03, half = (xs[xs.length - 1] - xs[0]) / 2 + w / 2;
-  const gold = t.halo > 0, body = gold ? '#d8b25a' : ['#5d5f86', '#666a94', '#7277a4', '#8288b6', '#959bc8'][t.calibre];
-  k.cyl(0, 0, 0, r, 0.56, 'z', body, { seg: 12 }).cyl(0, 0, 0.3, r * 0.58, 0.08, 'z', col, { e: 1.5, seg: 10 }).cyl(0, 0, 0.35, r * 0.28, 0.06, 'z', C.ink, { seg: 8 });
-  k.box(0, 0.16, 0, half * 2 + 0.1, 0.22, 0.42, body, { p: P.PANEL });
+// One gun, pointing up (+y) around its pivot. Every mount uses this same model.
+export function buildGun(k, t) {
+  const { xs, wide: w, len } = barrelLayout(t), col = ammoColor(t), r = 0.42, half = xs[xs.length - 1] + w / 2;
+  const body = t.halo ? '#a8762c' : ['#6a6e98', '#7378a4', '#7d83b0', '#898fbe', '#969ccb'][t.calibre];
+  k.cyl(0, 0, 0, r, 0.5, 'z', body, { seg: 12 }).cyl(0, 0, 0.27, r * 0.6, 0.08, 'z', col, { e: 1.5, seg: 10 }).cyl(0, 0, 0.32, r * 0.3, 0.06, 'z', C.ink, { seg: 8 });
+  k.box(0, 0.2, 0, half * 2 + 0.12, 0.24, 0.4, body, { p: P.PANEL });
   for (const x of xs) {
     if (t.ammo === 3) { // Rail-Lance: two rails with the charge glowing between them
-      for (const s of [-1, 1]) k.box(x + s * w * 0.36, 0.3, 0, w * 0.32, len, 0.26, C.pale);
-      k.box(x, 0.3, -0.02, w * 0.4, len - 0.06, 0.12, col, { e: 1.1 });
-      for (const q of [0.3, 0.62, 0.94]) k.box(x, 0.3 + (len - 0.12) * q, 0, w + 0.1, 0.1, 0.32, C.steel);
+      for (const s of [-1, 1]) k.box(x + s * w * 0.36, 0.3, 0, w * 0.34, len, 0.24, t.halo ? '#c9a24e' : C.light);
+      k.box(x, 0.3, -0.02, w * 0.4, len - 0.05, 0.12, col, { e: 0.75 }).box(x, 0.3 + len * 0.45, 0, w + 0.08, 0.1, 0.28, C.steel);
     } else {
-      k.box(x, 0.2, 0, w * 0.82, len, 0.22, C.pale).box(x, 0.2 + len * 0.42, 0, w + 0.06, 0.12, 0.28, C.hazard);
-      if (t.ammo === 2) for (const q of [0.24, 0.6, 0.78]) k.box(x, 0.2 + len * q, 0, w + 0.08, 0.08, 0.32, col, { e: 1.3 });
-      k.box(x, 0.2 + len, 0, w + 0.06 + t.calibre * 0.02, 0.18, 0.28, C.steel).box(x, 0.38 + len, 0, w * 0.5, 0.04, 0.13, t.ammo ? col : C.warm, { e: 1.8 });
+      k.box(x, 0.3, 0, w * 0.8, len - 0.1, 0.22, C.pale).box(x, 0.3 + len * 0.38, 0, w + 0.05, 0.12, 0.28, t.ammo === 2 ? col : C.hazard, t.ammo === 2 ? { e: 1.3 } : {});
+      k.box(x, 0.2 + len, 0, w + 0.06, 0.18, 0.28, C.steel).box(x, 0.38 + len, 0, w * 0.5, 0.05, 0.13, t.ammo ? col : C.warm, { e: 1.8 });
     }
   }
-  // Ammo drums on the shoulders
-  const sx = Math.max(r, half) + 0.1;
-  k.box(-sx, -0.24, 0, 0.18, 0.5, 0.4, C.steel).box(sx, -0.24, 0, 0.18, 0.5, 0.4, C.steel).box(0, -0.52, 0, 0.6, 0.2, 0.36, C.dark);
-  for (let i = 0; i < t.loader; i++) for (const s of [-1, 1]) k.cyl(s * (sx + 0.24), -0.18 + i * 0.27, 0.02, 0.17, 0.32, 'z', i % 2 ? '#c2813a' : '#d8963f', { seg: 8 }).cyl(s * (sx + 0.24), -0.18 + i * 0.27, 0.2, 0.08, 0.03, 'z', C.cream, { e: 0.9, seg: 6 });
-  // Targeting optics
-  if (t.optics >= 1) k.box(0, 0.3, 0.3, 0.2, 0.24, 0.24, C.ink).box(0, 0.36, 0.44, 0.12, 0.12, 0.04, C.red, { e: 2.6 });
-  if (t.optics >= 2) for (const s of [-1, 1]) k.box(s * 0.26, 0.3, 0.3, 0.16, 0.2, 0.2, C.ink).box(s * 0.26, 0.35, 0.42, 0.09, 0.09, 0.04, C.red, { e: 2.4 });
+  // Ammo drums: one side, both sides, then belt-fed
+  const drum = x => k.cyl(x, -0.1, 0.02, 0.15, 0.34, 'z', '#d8963f', { seg: 8 }).cyl(x, -0.1, 0.21, 0.07, 0.03, 'z', C.cream, { e: 0.8, seg: 6 });
+  if (t.loader >= 1) drum(0.47); if (t.loader >= 2) drum(-0.47); if (t.loader >= 3) for (const s of [-1, 1]) k.box(s * 0.4, 0.08, 0.12, 0.1, 0.24, 0.2, C.hazard, { p: P.HAZARD });
+  if (t.optics >= 1) k.box(-0.3, 0.3, 0.2, 0.18, 0.26, 0.2, C.ink).box(-0.3, 0.4, 0.31, 0.11, 0.11, 0.04, C.red, { e: 2.6 });
+  if (t.optics >= 2) k.box(0.3, 0.3, 0.2, 0.18, 0.26, 0.2, C.ink).box(0.3, 0.4, 0.31, 0.11, 0.11, 0.04, C.red, { e: 2.6 });
 }
 export function buildHalo(k) {
-  k.ring(0, 0, 0, 1.55, 0.1, 'y', '#ffc83a', { e: 1.5, seg: 28 }).ring(0, 0, 0, 1.3, 0.05, 'y', '#ff5fc8', { e: 1.4, seg: 28 });
-  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.box(Math.cos(a) * 1.55, -0.12, Math.sin(a) * 1.55, 0.2, 0.24, 0.2, '#ffe9a0', { e: 1.4 }); }
+  k.ring(0, 0, 0, 0.78, 0.07, 'y', '#ffc83a', { e: 1.4, seg: 20 });
+  for (let i = 0; i < 3; i++) { const a = i * Math.PI / 1.5; k.box(Math.cos(a) * 0.78, -0.08, Math.sin(a) * 0.78, 0.15, 0.16, 0.15, '#ff7ad0', { e: 1.5 }); }
 }
 
 // ---- Raiders: the repo company's machines ------------------------------------

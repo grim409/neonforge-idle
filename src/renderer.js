@@ -12,7 +12,7 @@ import {
 } from './pixelkit.js';
 import {
   SLAB, SLOTS, UNIT_LEVELS, MACHINE_MODELS, ITEM_MODELS, ROOM, ENEMY_MODELS, kitGeo, buildFloor, buildDock, buildShaft,
-  buildRoof, buildSign, buildTurretBase, buildTurretHead, buildHalo, barrelLayout, ammoColor, buildCourier, buildTruck, buildPedestrian, buildWorker
+  buildRoof, buildSign, buildSentryBase, buildGun, buildHalo, barrelLayout, gunSpots, gunScale, ammoColor, buildCourier, buildTruck, buildPedestrian, buildWorker
 } from './models.js';
 import { PLACES, paintPlace, buildStreet, makeAir } from './places.js';
 
@@ -22,7 +22,7 @@ const PITCH = 13 * Math.PI / 180, CP = Math.cos(PITCH), SP = Math.sin(PITCH);
 const V_MIN = -1.75;                            // lowest thing worth seeing: the far kerb
 const DOCK_X = [-3.2, 0, 3.2];
 const DOME = { x: 5.7, y: 3.9 };
-const TURRET_Y = 1.12, LOCKDOWN = 4, REBUILD = 1.3;
+const GUNS = 7, LOCKDOWN = 4, REBUILD = 1.3;
 const LIFT_X = W / 2 + 0.72;
 const v2 = (y, z) => y * CP - z * SP;           // world height on screen, in units
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -75,7 +75,7 @@ export class TowerRenderer {
     this.t = 0; this.shake = 0; this.hurt = 0; this.flash = 0; this.surge = 0; this.beltT = 0; this.hitGlow = 0;
     this.insets = { top: 0, bottom: 0, left: 0, right: 0 };
     this.insetNow = null;
-    this.scroll = 0; this.scrollTarget = null; this.velocity = 0; this.follow = true;
+    this.scroll = 0; this.scrollTarget = null; this.velocity = 0; this.follow = true; this.held = false;
     this.floors = new Map(); this.floorOrder = [];
     this.floats = []; this.parts = []; this.shots = []; this.lights = [];
     this.textCache = new Map();
@@ -109,9 +109,9 @@ export class TowerRenderer {
     add(kitGeo(buildRoof, 'NEONFORGE'), this.roof);
     this.sign = add(kitGeo(buildSign, 'NEONFORGE'), this.roof);
     this.turretBase = add(new THREE.BufferGeometry(), this.roof);
-    this.turret = add(new THREE.BufferGeometry(), this.roof);
+    this.gunSet = new Batch(new THREE.BufferGeometry(), this.mat, GUNS); this.roof.add(this.gunSet.mesh);
     this.halo = add(kitGeo(buildHalo), this.roof); this.halo.visible = false;
-    this.aim = 0; this.recoil = 0; this.pop = 1; this.dome = 1; this.barrel = 0;
+    this.guns = Array.from({ length: GUNS }, () => ({ aim: 0, recoil: 0, pop: 1, barrel: 0 })); this.turn = 0; this.dome = 1;
     this.setSentry(this.engine.getSentryLook());
     this.cables = add(kitGeo(k => { for (const x of [-3.5, 3.5]) k.box(x, 0, 0, 0.06, 14, 0.06, '#8794c4'); }), this.world); this.cables.visible = false;
 
@@ -270,13 +270,14 @@ export class TowerRenderer {
         const du = dy / this.px / K;
         this.scroll = clamp(this.scroll + du, 0, this.maxScroll());
         this.velocity = lerp(this.velocity, du / Math.max(0.004, (now - lastT) / 1000), 0.4);
-        this.follow = this.scroll > this.maxScroll() - 0.6;
+        this.held = true; this.follow = false;   // the finger is in charge until it lifts
       }
       lastY = e.clientY; lastT = now;
     });
     const up = e => {
       if (e.pointerId !== id) return; id = null;
       if (performance.now() - lastT > 90) this.velocity = 0;
+      if (this.held) { this.held = false; this.follow = this.scroll > this.maxScroll() - 0.6; }
       if (moved <= 7 && e.type === 'pointerup') { this.velocity = 0; this.tap(e.clientX, e.clientY); }
     };
     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
@@ -351,13 +352,13 @@ export class TowerRenderer {
   }
   fireShot(e) {
     const p = this.enemyPos.get(e.id); if (!p) return;
-    const L = this.look, t = L.tiers, { xs, len } = barrelLayout(t), oy = this.roofY + TURRET_Y;
-    this.aimTarget = Math.atan2(-p.x, p.y - oy);
-    this.aim = lerp(this.aim, this.aimTarget, 0.75); this.recoil = 1;
-    const a = Math.atan2(p.y - oy, p.x), side = -xs[this.barrel = (this.barrel + 1) % xs.length], far = 0.42 + len;
-    const mx = Math.cos(a) * far - Math.sin(a) * side, my = oy + Math.sin(a) * far + Math.cos(a) * side, col = e.crit ? '#ff5a9a' : ammoColor(t);
-    this.shots.push({ x: mx, y: my, tx: p.x, ty: p.y, age: 0, life: [0.13, 0.13, 0.17, 0.2][t.ammo], crit: e.crit, ammo: t.ammo, w: 0.1 + t.calibre * 0.022 + (e.crit ? 0.05 : 0), col });
-    this.light(mx, my, 1.2, 4 + t.calibre * 0.35, col, 2.2 - t.ammo * 0.45, 0.12);
+    // The guns take turns, so every one of them is seen to work
+    const t = this.look.tiers, { xs, len } = barrelLayout(t), spots = gunSpots(t), i = this.turn = (this.turn + 1) % spots.length, G = this.guns[i], k = gunScale(t), ox = spots[i][0], oy = this.roofY + spots[i][1];
+    G.aim = lerp(G.aim, Math.atan2(ox - p.x, p.y - oy), 0.85); G.recoil = 1;
+    const a = Math.atan2(p.y - oy, p.x - ox), side = -xs[G.barrel = (G.barrel + 1) % xs.length] * k, far = (0.42 + len) * k;
+    const mx = ox + Math.cos(a) * far - Math.sin(a) * side, my = oy + Math.sin(a) * far + Math.cos(a) * side, col = e.crit ? '#ff5a9a' : ammoColor(t);
+    this.shots.push({ x: mx, y: my, tx: p.x, ty: p.y, age: 0, life: [0.13, 0.13, 0.17, 0.2][t.ammo], crit: e.crit, ammo: t.ammo, w: 0.09 + t.calibre * 0.012 + (e.crit ? 0.05 : 0), col });
+    this.light(mx, my, 1.2, 3.2, col, 1.7 - t.ammo * 0.3, 0.12);
     this.burst(p.x, p.y, 0.7, (e.crit ? 6 : 2) + t.ammo, e.crit ? '#ff8ab8' : col, 4 + t.ammo);
     SFX.play(['shot', 'shot_heavy', 'shot_plasma', 'shot_rail'][t.ammo]);
   }
@@ -384,13 +385,13 @@ export class TowerRenderer {
   setSentry(look) {
     const old = this.look; this.look = look;
     if (old && old.sig === look.sig) return;
-    this.turretBase.geometry.dispose(); this.turret.geometry.dispose();
-    this.turretBase.geometry = kitGeo(buildTurretBase, look.tiers); this.turret.geometry = kitGeo(buildTurretHead, look.tiers);
-    this.halo.visible = look.tiers.halo > 0;
+    this.turretBase.geometry.dispose(); this.gunSet.mesh.geometry.dispose();
+    this.turretBase.geometry = kitGeo(buildSentryBase, look.tiers); this.gunSet.mesh.geometry = kitGeo(buildGun, look.tiers);
     if (!old || look.mark <= old.mark || this.cine) return;
-    this.pop = 0; const c = ammoColor(look.tiers), y = this.roofY + TURRET_Y;
-    this.burst(0, y, 1.2, 26, c, 6); this.burst(0, y - 0.8, 1.2, 12, '#ffd9a0', 4); this.light(0, y + 0.4, 1.8, 7, c, 3.2, 0.6);
-    this.float('SENTRY MK ' + look.mark, 0, y + 1.6, 2, '#ffd24a', 2); SFX.play('built');
+    // New guns drop onto their mounts; any other upgrade makes the whole battery jump
+    const c = ammoColor(look.tiers), spots = gunSpots(look.tiers), had = 1 + old.tiers.guns, added = spots.length - had;
+    spots.forEach(([x, y], i) => { if (added > 0 && i < had) return; const G = this.guns[i]; G.pop = 0; G.fresh = added > 0; if (G.fresh) G.aim = 0; this.burst(x, this.roofY + y, 1.4, added > 0 ? 16 : 6, c, 5); if (G.fresh) this.light(x, this.roofY + y + 0.3, 1.8, 5, c, 2.8, 0.5); });
+    this.float(added > 0 ? (spots.length === GUNS ? 'FULL BATTERY' : `GUN ${spots.length} MOUNTED`) : 'SENTRY MK ' + look.mark, 0, this.roofY + 2.4, 2, '#ffd24a', 2); SFX.play('built');
   }
   // The dome goes to pieces. Lockdown lights and the rebuild follow from en.lockdown.
   shatter() {
@@ -484,7 +485,8 @@ export class TowerRenderer {
       if (this.follow) this.scrollTarget = max;
       this.scroll = lerp(this.scroll, this.scrollTarget, 1 - Math.exp(-dt * 6));
       if (Math.abs(this.scroll - this.scrollTarget) < 0.02) this.scrollTarget = null;
-    } else if (this.follow) this.scroll = Math.abs(max - before) > 0.001 ? this.scroll + (max - before) : lerp(this.scroll, max, 1 - Math.exp(-dt * 5));
+    } else if (this.held) { /* moved by the finger alone */ }
+    else if (this.follow) this.scroll = Math.abs(max - before) > 0.001 ? this.scroll + (max - before) : lerp(this.scroll, max, 1 - Math.exp(-dt * 5));
     else if (Math.abs(this.velocity) > 0.05) { this.scroll += this.velocity * dt; this.velocity *= Math.exp(-dt * 4.5); }
     this.scroll = clamp(this.scroll, 0, max);
 
@@ -619,14 +621,18 @@ export class TowerRenderer {
     if ((this.lookIn = (this.lookIn || 0) - dt) <= 0) { this.lookIn = 0.25; if (!this.ghost) this.setSentry(en.getSentryLook()); }
     const tiers = this.look.tiers, down = en.lockdown > 0 || this.ghost;
     this.lock = nearest && !down && tiers.optics ? this.enemyPos.get(nearest.id) : null;
-    if (nearest) { const p = this.enemyPos.get(nearest.id); this.aimTarget = Math.atan2(-p.x, p.y - this.roofY - TURRET_Y); }
-    else this.aimTarget = Math.sin(t * 0.6) * 0.5;
-    this.aim = lerp(this.aim, this.aimTarget, 1 - Math.exp(-dt * 8));
-    this.recoil = Math.max(0, this.recoil - dt * 9); this.pop = Math.min(1, this.pop + dt * 2.4);
-    const kick = this.recoil * (0.12 + tiers.calibre * 0.025), swell = 1 + Math.sin(this.pop * Math.PI) * 0.3 * (1 - this.pop);
-    this.turret.rotation.z = down ? lerp(this.turret.rotation.z, 2.2, 1 - Math.exp(-dt * 6)) : this.aim;
-    this.turret.position.set(Math.sin(this.aim) * kick, TURRET_Y - Math.cos(this.aim) * kick, 0.35); this.turret.scale.setScalar(swell);
-    if (this.halo.visible) { this.halo.position.set(0, TURRET_Y + 0.1 + Math.sin(t * 1.3) * 0.12, 0.35); this.halo.rotation.set(0.32, t * (down ? 0.2 : 0.9), Math.sin(t * 0.7) * 0.12); }
+    // Each gun picks its own raider: close to the roof, and on its own side
+    const size = gunScale(tiers); this.gunSet.begin();
+    gunSpots(tiers).forEach(([x, y, z], i) => {
+      const G = this.guns[i]; let want = Math.sin(t * 0.6 + i * 1.9) * 0.5 - x * 0.07, best = Infinity;
+      if (down) want = x > 0 ? -2.2 : 2.2;
+      else if (!this.cine) for (const e of en.enemies) { const p = this.enemyPos.get(e.id), score = e.d + Math.abs(p.x - x) * 0.09; if (score < best) { best = score; want = Math.atan2(x - p.x, p.y - this.roofY - y); } }
+      G.aim = lerp(G.aim, want, 1 - Math.exp(-dt * (down ? 6 : 7))); G.recoil = Math.max(0, G.recoil - dt * 8); G.pop = Math.min(1, G.pop + dt * 2.4);
+      const kick = G.recoil * 0.13, land = G.fresh ? Math.pow(1 - G.pop, 2) * 2.6 : 0, s = size * (1 + Math.sin(G.pop * Math.PI) * 0.25 * (1 - G.pop));
+      this.gunSet.add(x + Math.sin(G.aim) * kick, y - Math.cos(G.aim) * kick + land, z, { s, rz: G.aim });
+      if (!i && (this.halo.visible = tiers.halo > 0)) { this.halo.position.set(x, y + 0.04 + Math.sin(t * 1.3) * 0.05, z); this.halo.rotation.set(0.3, t * (down ? 0.2 : 0.9), Math.sin(t * 0.7) * 0.1); }
+    });
+    this.gunSet.end();
     if (en.lockdown > REBUILD && !this.cine && Math.random() < dt * 14) this.parts.push({ x: (Math.random() - 0.5) * 1.2, y: this.roof.position.y + 1, z: 1, vx: (Math.random() - 0.5) * 0.6, vy: 1.6 + Math.random(), g: -0.5, life: 1.1, age: 0, s: 0.24, c: '#4a4462' });
 
     // The dome: gone in a breach, then built back up from the parapet
@@ -703,7 +709,7 @@ export class TowerRenderer {
     }
     // Targeting laser, and at the top tier a reticle that closes on the raider
     if (this.lock) {
-      const q = this.lock, y0 = this.roofY + TURRET_Y, d = Math.hypot(q.x, q.y - y0), n = Math.min(26, Math.floor(d / 0.34));
+      const q = this.lock, y0 = this.roofY + gunSpots(this.look.tiers)[0][1], d = Math.hypot(q.x, q.y - y0), n = Math.min(26, Math.floor(d / 0.34));
       for (let i = 4; i < n; i++) { const u = (i + (t * 3) % 1) / n; this.bits.add(q.x * u, lerp(y0, q.y, u), 0.8, { s: 0.055, color: '#ff3b5c', gain: 1.6 }); }
       if (this.look.tiers.optics > 1) for (let i = 0; i < 4; i++) { const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, r = 0.62 + Math.sin(t * 9) * 0.06; this.bits.add(q.x + sx * r, q.y + sy * r, 1.1, { sx: 0.2, sy: 0.056, sz: 0.05, color: '#ff5a6a', gain: 2.2 }); this.bits.add(q.x + sx * (r + 0.09), q.y + sy * (r - 0.05) + 0.1, 1.1, { sx: 0.056, sy: 0.2, sz: 0.05, color: '#ff5a6a', gain: 2.2 }); }
     }
@@ -720,7 +726,7 @@ export class TowerRenderer {
     for (const s of this.truckState) if (s.phase !== 'load') this.glow.add(s.x + 1.9, 0.4, s.z, { sx: 1.3, sy: 0.4, color: '#ffe6a0', gain: 0.5 });
     // Boiler: roof vents steam as pressure climbs, and roar on a vent
     const heat = en.boilerPsi / 100;
-    if (Math.random() < dt * (3 + heat * 26)) this.parts.push({ x: -2.4 + Math.random() * 0.2, y: this.roof.position.y + 0.7, z: 0.8, vx: 0.4 + Math.random() * 0.5, vy: 1.4 + heat * 2.5, g: -0.4, life: 1.1, age: 0, s: 0.12 + heat * 0.12, c: heat > 0.62 ? '#ffb48a' : '#5a5f8c' });
+    if (Math.random() < dt * (3 + heat * 26)) this.parts.push({ x: -2.15 + Math.random() * 0.2, y: this.roof.position.y + 0.7, z: 0.1, vx: 0.4 + Math.random() * 0.5, vy: 1.4 + heat * 2.5, g: -0.4, life: 1.1, age: 0, s: 0.12 + heat * 0.12, c: heat > 0.62 ? '#ffb48a' : '#5a5f8c' });
     this.bits.end(); this.glow.end();
   }
   // What is in the air of each room. Everything here is a function of time, so
@@ -760,7 +766,7 @@ export class TowerRenderer {
   steamBlast() {
     this.flash = Math.max(this.flash, 0.5);
     for (const f of this.floorOrder) { f.press = 1.4; for (const s of [-1, 1]) this.burst(s * (W / 2 + 0.3), f.y + 1.2, 1.4, 8, '#ffe0b0', 6, 1); }
-    this.burst(-2.3, this.roofY + 0.8, 0.9, 40, '#fff0d8', 7, 2);
+    this.burst(-2.05, this.roofY + 0.8, 0.9, 40, '#fff0d8', 7, 2);
     this.light(0, this.roofY + 1, 2, 11, '#ffcf8a', 3, 0.6);
   }
 
@@ -931,11 +937,13 @@ export class TowerRenderer {
     }), 42, 0.96);
   }
   sentryPhoto(look) {
-    const g = new THREE.Group(), t = look.tiers, head = new THREE.Mesh(kitGeo(buildTurretHead, t), this.mat);
-    head.position.set(0, TURRET_Y, 0.35); head.rotation.z = -0.35;
-    g.add(new THREE.Mesh(kitGeo(buildTurretBase, { ...t, pylons: 0 }), this.mat), head);
-    if (t.halo) { const h = new THREE.Mesh(kitGeo(buildHalo), this.mat); h.position.set(0, TURRET_Y + 0.1, 0.35); h.rotation.set(0.32, 0.4, 0.1); g.add(h); }
-    return this.photograph([['s', g]], 72, 1.35).s;
+    const g = new THREE.Group(), t = look.tiers, gun = kitGeo(buildGun, t), s = gunScale(t);
+    g.add(new THREE.Mesh(kitGeo(buildSentryBase, t), this.mat));
+    for (const [x, y, z] of gunSpots(t)) {
+      const m = new THREE.Mesh(gun, this.mat); m.position.set(x, y, z); m.rotation.z = -0.1 - x * 0.12; m.scale.setScalar(s); g.add(m);
+    }
+    if (t.halo) { const [x, y, z] = gunSpots(t)[0], h = new THREE.Mesh(kitGeo(buildHalo), this.mat); h.position.set(x, y + 0.04, z); h.rotation.set(0.3, 0.4, 0.1); g.add(h); }
+    return this.photograph([['s', g]], 176, 0.8).s;
   }
 
   dispose() { window.removeEventListener('resize', this.onResize); this.gl.dispose(); }

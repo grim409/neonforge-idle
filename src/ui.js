@@ -382,7 +382,7 @@ export class GameUI {
   deck_sentry() {
     const e = this.engine, k = e.getSentryLook(), n = k.next;
     if (this.world && this.picSig !== k.sig) { this.picSig = k.sig; $('#s-pic').style.backgroundImage = `url(${this.world.sentryPhoto(k)})`; }
-    text($('#s-mk'), 'SENTRY MK ' + k.mark); text($('#s-next'), n ? `Next: ${n.name}` : 'Fully built. Nothing on this street is safe.'); text($('#s-hint'), n ? n.hint : 'MAX'); bar($('#s-f'), n ? n.near : 1);
+    text($('#s-mk'), 'MK ' + k.mark); text($('#s-next'), n ? `Next: ${n.name}` : 'Fully built. Nothing on this street is safe.'); text($('#s-hint'), n ? n.hint : 'MAX'); bar($('#s-f'), n ? n.near : 1);
     $$('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === this.statTab));
     for (const r of this.stats) {
       r.n.hidden = r.s.tab !== this.statTab; if (r.n.hidden) continue;

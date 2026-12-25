@@ -57,6 +57,12 @@ const tests = {
     vm.runInContext('globalThis.CS=CORE_STATS; globalThis.UT=UPGRADE_TREE', ctx); for (const c of ctx.CS) e.coreStats[c.id] = c.maxLevel; for (const u of ctx.UT) e.upgrades[u.id] = true; e.dirty = true;
     k = e.getSentryLook(); assert.equal(k.mark, 1 + P.reduce((n, p) => n + p.steps.length, 0), 'every step can be reached'); assert.equal(k.next, null);
   },
+  'the roof fills with guns before any of them grow'() {
+    const e = make(); let was = { guns: 0, calibre: 0 }, full = 0;
+    for (let l = 0; l <= 230; l++) { e.coreStats.t_dmg = l; e.dirty = true; const t = e.getSentryLook().tiers;
+      if (t.calibre) assert.equal(t.guns, 6, 'no gun grows while a mount is empty'); assert(t.guns >= was.guns && t.guns - was.guns <= 1 && t.calibre - was.calibre <= 1, 'one step at a time'); if (!full && t.guns === 6) full = l; was = t; }
+    assert.deepEqual([was.guns, was.calibre], [6, 4]); assert(full <= 70, 'the battery fills up during a first run');
+  },
   'every district has a tune, and every bar of it can be played'() {
     // A stand-in for the browser's audio: accepts any wiring, and rejects bad numbers
     const num = v => { assert(Number.isFinite(v), 'bad number sent to audio'); return v; }, param = () => ({ value: 1, setValueAtTime: (v, t) => { num(v); num(t); }, linearRampToValueAtTime: (v, t) => { num(v); num(t); }, exponentialRampToValueAtTime: (v, t) => { assert(num(v) > 0); num(t); }, setTargetAtTime: (v, t, k) => { num(v); num(t); num(k); }, cancelScheduledValues() {} });

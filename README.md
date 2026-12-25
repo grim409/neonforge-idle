@@ -6,7 +6,7 @@ A cyberpunk pixel-art idle game for phones and tablets. You run a smuggler's fac
 
 - **Build up.** Eight assembly lines, from Scrap Bots to the Singularity Core. Lines jump at levels 10, 25, 50, 100 and beyond. Crates ride the shaft down to the trucks, which pay out when they leave.
 - **Hold the lever.** Overclocking multiplies everything. Let go in the gold zone for a steam payout; hold too long and it overheats.
-- **Hold the roof.** Raids never stop. Every wave raises income for the run, and every tenth is a boss. If the shield breaks you drop a few waves and hold there until the sentry is stronger. The sentry itself grows from one small gun to a four-barrel rail battery as you upgrade it.
+- **Hold the roof.** Raids never stop. Every wave raises income for the run, and every tenth is a boss. If the shield breaks you drop a few waves and hold there until the sentry is stronger. The sentry starts as one small gun. Damage upgrades mount more of them until seven stand along the roof, and only then do they start to grow.
 - **Think long.** 33 tech upgrades per run, three jobs open at once, permanent labs that research in real time (even while you're away), 37 medals, radio calls and gold couriers.
 - **Reboot.** Trade the run for Ψ, worth +5% income each, forever. Beat enough waves to open harder districts that pay far more. Each of the eight has its own sky, skyline, weather, street and soundtrack.
 

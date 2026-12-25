@@ -53,8 +53,10 @@ const CORE_STAT_MAP = Object.fromEntries(CORE_STATS.map(s => [s.id, s]));
 // `at` reads the value. The renderer builds the model from the step counts.
 const TECH_STEP = (...ids) => ({ at: s => { let n = 0; while (n < ids.length && s.hasUpgrade(ids[n])) n++; return n; }, steps: ids.map((id, i) => [i + 1, id]) });
 const SENTRY_PARTS = [
-  { id: 'barrels', name: 'an extra barrel',  at: s => Math.round(s.getSentryMulti() * 100), steps: [[8, 'Multi-Shot 8%'], [30, 'Multi-Shot 30%'], [60, 'Multi-Shot 60%']] },
-  { id: 'calibre', name: 'bigger guns',      at: s => s.statLvl('t_dmg'),    steps: [[12, 'Damage LV 12'], [40, 'Damage LV 40'], [90, 'Damage LV 90'], [160, 'Damage LV 160']] },
+  // Damage adds guns until the roof is full. Only then do they start to grow.
+  { id: 'guns',    name: 'another gun',      at: s => s.statLvl('t_dmg'),    steps: [5, 12, 22, 34, 48, 64].map(n => [n, 'Damage LV ' + n]) },
+  { id: 'calibre', name: 'bigger guns',      at: s => s.statLvl('t_dmg'),    steps: [95, 130, 170, 215].map(n => [n, 'Damage LV ' + n]) },
+  { id: 'barrels', name: 'twin barrels',     at: s => Math.round(s.getSentryMulti() * 100), steps: [[40, 'Multi-Shot 40%']] },
   { id: 'loader',  name: 'ammo drums',       at: s => s.statLvl('t_rate'),   steps: [[10, 'Fire Rate LV 10'], [30, 'Fire Rate LV 30'], [60, 'Fire Rate LV 60']] },
   { id: 'plating', name: 'thicker armour',   at: s => s.statLvl('t_shield'), steps: [[12, 'Shield LV 12'], [40, 'Shield LV 40'], [90, 'Shield LV 90'], [160, 'Shield LV 160']] },
   { id: 'optics',  name: 'a targeting laser', at: s => Math.round(s.getSentryCrit() * 100), steps: [[15, 'Crit Chance 15%'], [45, 'Crit Chance 45%']] },
