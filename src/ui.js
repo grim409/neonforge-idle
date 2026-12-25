@@ -190,8 +190,8 @@ class GameUI {
           <div class="guide-item">
             <div class="guide-badge" style="background:var(--cyan);">3</div>
             <div>
-              <strong style="color:var(--cyan);font-size:12px;">3D CRT Tech Tree & Hover-Truck Dock</strong>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Tap your desk <strong>3D CRT Monitor</strong> (or <strong>⚡ TECH</strong>) for the 3-Lane Upgrade Tree. Watch crates load onto your <strong>3D Hover-Truck</strong> and blast Golden Glitch Drones outside the window!</div>
+              <strong style="color:var(--cyan);font-size:12px;">3D CRT Tech Tree & Truck Docks</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Tap your desk <strong>3D CRT Monitor</strong> (or <strong>⚡ TECH</strong>) for the 3-Lane Upgrade Tree. Watch crates load into cargo trucks at your <strong>3 Loading Docks</strong> and blast Golden Glitch Drones outside the window!</div>
             </div>
           </div>
           <div class="guide-item">
@@ -458,8 +458,8 @@ class GameUI {
           ctaEl.style.display = 'none';
         } else if (st === 1) {
           msgEl.innerHTML = this.activeTab === 'build'
-            ? 'Buy <strong>3 Scrap Bots</strong> below! Watch them assemble in 3D above & load crates onto your Hover-Truck.'
-            : 'Nice! Tap the glowing <strong>3D Scrap Bot</strong> pad in the workshop (or open <strong>🏭 BUILD</strong>) to buy 3 Bots!';
+            ? 'Buy <strong>3 Scrap Bots</strong> below! Watch them assemble in 3D above & fill trucks at your Loading Docks.'
+            : 'Nice! Tap the <strong>3D Scrap Bot</strong> pad in the bay (or open <strong>🏭 BUILD</strong>) to buy 3 Bots!';
           ctaEl.style.display = this.activeTab === 'build' ? 'none' : 'inline-block';
           ctaEl.textContent = 'BUILD →';
         } else if (st === 2) {

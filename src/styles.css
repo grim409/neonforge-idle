@@ -5,20 +5,20 @@
    ============================================================================ */
 
 :root {
-  --bg: #11181c;
-  --panel: rgba(20, 29, 34, 0.92);
-  --panel-solid: #172228;
-  --panel-hi: #223139;
-  --border: #3a4f59;
-  --border-hi: #557280;
-  --text: #e8f1f2;
-  --muted: #93aab3;
-  --cyan: #5cf2b0;      /* Phosphor mint CRT primary */
-  --amber: #ffb347;     /* Warm Lower-Levels sodium/brass */
-  --emerald: #5cf2b0;
-  --gold: #facc15;
-  --crimson: #ff5b6e;
-  --purple: #c084fc;
+  --bg: #111518;
+  --panel: rgba(21, 26, 29, 0.94);
+  --panel-solid: #171d20;
+  --panel-hi: #232b2f;
+  --border: #3d484d;
+  --border-hi: #59676e;
+  --text: #dce3e0;
+  --muted: #8b999c;
+  --cyan: #67b896;      /* Muted phosphor sage-mint CRT */
+  --amber: #d4a14c;     /* Tarnished brass / sodium tungsten */
+  --emerald: #67b896;
+  --gold: #d9b559;
+  --crimson: #c94b54;
+  --purple: #9e7bb8;
   --font-ui: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
