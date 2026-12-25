@@ -178,6 +178,7 @@ class DioramaRenderer {
     this.buildParallelConveyors();
     this.buildMachineBays();
     this.buildTruckLoadingDocks();
+    this.buildFactoryLifeAndClutter();
     this.buildControlTowerBoothAndPanel();
     this.buildUpgradeVisuals();
     this.buildGoldenDrone();
@@ -499,6 +500,120 @@ class DioramaRenderer {
     this.tex.crtScreen.magFilter = THREE.NearestFilter;
     this.tex.crtScreen.minFilter = THREE.NearestFilter;
     this.tex.crtScreen.colorSpace = THREE.SRGBColorSpace;
+
+    // 15. Rusted Ribbed Industrial Oil / Chemical Barrel
+    this.tex.barrel = makePixelTex(32, 32, (g) => {
+      g.fillStyle = '#4e392a';
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle = '#6e432b';
+      g.fillRect(0, 4, 32, 8);
+      g.fillRect(0, 20, 32, 8);
+      // Steel ribs
+      g.fillStyle = '#252a2e';
+      g.fillRect(0, 10, 32, 2);
+      g.fillRect(0, 20, 32, 2);
+      // Faded yellow hazmat band
+      g.fillStyle = '#9c7832';
+      g.fillRect(0, 13, 32, 6);
+      g.fillStyle = '#1b1d1f';
+      g.fillRect(12, 14, 8, 4);
+      addGrit(g, 32, 32, 1601, 0.28, 5);
+    });
+
+    // 16. Weathered Timber Shipping Pallet
+    this.tex.pallet = makePixelTex(32, 32, (g) => {
+      g.fillStyle = '#3d2c1c';
+      g.fillRect(0, 0, 32, 32);
+      g.fillStyle = '#6b4e32';
+      for (let y = 1; y < 31; y += 6) g.fillRect(1, y, 30, 4);
+      addGrit(g, 32, 32, 1602, 0.24, 4);
+    });
+
+    // 17. Yellowed Taped Control-Tower Sticky Note ("PAY RENT / DOCK 2")
+    this.tex.stickyNote = makePixelTex(32, 32, (g) => {
+      g.fillStyle = '#c9b36b';
+      g.fillRect(2, 4, 28, 26);
+      g.fillStyle = '#8f7d4d';
+      g.fillRect(10, 1, 12, 5); // tape strip
+      g.fillStyle = '#2b261e';
+      g.fillRect(5, 10, 18, 2);
+      g.fillRect(5, 15, 22, 2);
+      g.fillRect(5, 20, 14, 2);
+      g.fillStyle = '#8f2929';
+      g.fillRect(5, 25, 16, 2);
+      addGrit(g, 32, 32, 1603, 0.14, 2);
+    });
+
+    // 18. Brass Analog Boiler Pressure Dial (for Overclock Lever!)
+    this.tex.pressureDial = makePixelTex(48, 48, (g) => {
+      g.fillStyle = '#14191c';
+      g.fillRect(0, 0, 48, 48);
+      g.strokeStyle = '#9e783d';
+      g.lineWidth = 4;
+      g.beginPath(); g.arc(24, 24, 21, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#1e2629';
+      g.beginPath(); g.arc(24, 24, 18, 0, Math.PI * 2); g.fill();
+      // Green -> Amber -> Red arc ticks
+      for (let i = 0; i <= 10; i++) {
+        const a = Math.PI * 0.78 + (i / 10) * Math.PI * 1.44;
+        g.fillStyle = i >= 8 ? '#c9424b' : i >= 5 ? '#d49a45' : '#5cb38c';
+        g.fillRect(Math.round(24 + Math.cos(a) * 14) - 1, Math.round(24 + Math.sin(a) * 14) - 1, 2, 2);
+      }
+      g.fillStyle = '#9aa8ad';
+      g.font = 'bold 7px monospace';
+      g.textAlign = 'center';
+      g.fillText('PSI', 24, 38);
+    });
+
+    // 19. Subtle Raindrops & Grime Streaks on Control Tower Glass
+    this.tex.glassRain = makePixelTex(64, 128, (g) => {
+      g.clearRect(0, 0, 64, 128);
+      const rnd = seededRand(1777);
+      for (let i = 0; i < 42; i++) {
+        const rx = Math.floor(rnd() * 64);
+        const ry = Math.floor(rnd() * 120);
+        const len = 4 + Math.floor(rnd() * 11);
+        g.fillStyle = 'rgba(155, 195, 210, 0.24)';
+        g.fillRect(rx, ry, 1, len);
+        g.fillStyle = 'rgba(210, 235, 245, 0.38)';
+        g.fillRect(rx, ry + len, 1, 2);
+      }
+    }, 3, 2);
+
+    // 20. Stenciled Concrete Floor Lane Markers ("01", "02", "03")
+    this.tex.laneStencils = ['01', '02', '03'].map((num, idx) => makePixelTex(40, 32, (g) => {
+      g.clearRect(0, 0, 40, 32);
+      g.strokeStyle = 'rgba(168, 130, 54, 0.65)';
+      g.lineWidth = 2;
+      g.strokeRect(2, 2, 36, 28);
+      g.fillStyle = 'rgba(194, 152, 68, 0.78)';
+      g.font = 'bold 17px monospace';
+      g.textAlign = 'center';
+      g.fillText(num, 20, 22);
+      addGrit(g, 40, 32, 1800 + idx, 0.16, 2);
+    }));
+
+    // 21. Vertical Gritty Cyberpunk Tower Sign (Kanji / Sector-09 Megacity!)
+    this.tex.citySign3 = makePixelTex(44, 96, (g) => {
+      g.fillStyle = '#182429';
+      g.fillRect(0, 0, 44, 96);
+      g.strokeStyle = '#5ca388';
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, 40, 92);
+      g.fillStyle = '#75c4a6';
+      g.font = 'bold 15px monospace';
+      g.textAlign = 'center';
+      g.fillText('09', 22, 24);
+      g.fillStyle = '#d4a14c';
+      g.font = 'bold 11px monospace';
+      g.fillText('CORP', 22, 46);
+      g.fillStyle = '#c4545c';
+      g.fillText('IND.', 22, 66);
+      g.fillStyle = '#62a88c';
+      g.font = 'bold 9px monospace';
+      g.fillText('SEC-9', 22, 85);
+      addGrit(g, 44, 96, 1901, 0.18, 4);
+    });
   }
 
   initThree() {
@@ -687,6 +802,49 @@ class DioramaRenderer {
     sign2.position.set(1.85, 4.35, -9.8);
     this.scene.add(sign2);
 
+    const sign3 = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.15, 2.55),
+      new THREE.MeshBasicMaterial({ map: this.tex.citySign3 })
+    );
+    sign3.position.set(-4.6, 4.8, -10.4);
+    this.scene.add(sign3);
+
+    // Sweeping Cyberpunk City Searchlights crisscrossing the hazy rainy skyline!
+    this.searchlights = [];
+    const beamGeo = new THREE.ConeGeometry(1.2, 13.5, 10, 1, true);
+    beamGeo.translate(0, 6.75, 0);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: 0x9bb5c4, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false
+    });
+    for (const [sx, phase] of [[-4.5, 0], [3.8, 2.2]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(sx, 0.5, -13.5);
+      pivot.add(new THREE.Mesh(beamGeo, beamMat));
+      this.scene.add(pivot);
+      this.searchlights.push({ pivot, phase });
+    }
+
+    // Elevated Distant Cyberpunk Monorail Viaduct + Gliding Maglev Train!
+    const railTrack = new THREE.Mesh(
+      new THREE.BoxGeometry(28, 0.24, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0x262e33, roughness: 0.85 })
+    );
+    railTrack.position.set(0, 2.95, -8.2);
+    this.scene.add(railTrack);
+
+    this.maglevTrain = new THREE.Group();
+    this.maglevTrain.position.set(-12, 3.22, -8.2);
+    const carMat = new THREE.MeshStandardMaterial({ color: 0x38434a, roughness: 0.65 });
+    const carWinMat = new THREE.MeshBasicMaterial({ color: 0xd9a84e });
+    for (let c = 0; c < 4; c++) {
+      const car = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.34), carMat);
+      car.position.x = c * 1.24;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.09, 0.36), carWinMat);
+      win.position.set(c * 1.24, 0.04, 0);
+      this.maglevTrain.add(car, win);
+    }
+    this.scene.add(this.maglevTrain);
+
     // Drifting cyberpunk sky-barges & traffic lanes outside the windows
     this.skyCars = [];
     for (let i = 0; i < 8; i++) {
@@ -695,16 +853,16 @@ class DioramaRenderer {
         new THREE.BoxGeometry(0.55, 0.10, 0.14),
         new THREE.MeshBasicMaterial({ color: dir > 0 ? 0xd49b46 : 0x62a390 })
       );
-      car.position.set(-10 + i * 2.9, 3.6 + (i % 4) * 1.15, -7.2 - (i % 3) * 1.8);
+      car.position.set(-10 + i * 2.9, 3.8 + (i % 4) * 1.15, -7.0 - (i % 3) * 1.8);
       this.scene.add(car);
       this.skyCars.push({ mesh: car, dir, speed: 1.2 + (i % 3) * 0.55 });
     }
 
     // Rain streaks drifting outside the hangar windows
-    const rainCount = 120;
+    const rainCount = 135;
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 18;
+      rainPos[i * 3] = (Math.random() - 0.5) * 19;
       rainPos[i * 3 + 1] = 2.0 + Math.random() * 8.0;
       rainPos[i * 3 + 2] = -5.8 - Math.random() * 6.0;
     }
@@ -717,23 +875,39 @@ class DioramaRenderer {
     this.scene.add(this.rainPoints);
   }
 
-  // ---- 3 PARALLEL CONVEYOR LINES RUNNING DIRECTLY INTO THE 3 TRUCK DOCKS! ----
+  // ---- 3 LONG (7.2-UNIT!) PARALLEL CONVEYOR LINES + SCANNER ARCHES + INTAKE TUNNELS ----
   buildParallelConveyors() {
     this.laneZs = [0.60, -1.20, -3.00]; // Lane 0 (front), Lane 1 (mid), Lane 2 (back)
     this.rollers = [];
+    this.scannerBeams = [];
+    this.tex.belt.repeat.set(8, 1);
+
     this.railMat = new THREE.MeshStandardMaterial({ color: 0x455054, roughness: 0.72, metalness: 0.28 });
     const legMat = new THREE.MeshStandardMaterial({ color: 0x333c40, roughness: 0.84, metalness: 0.24 });
     const beltMat = new THREE.MeshStandardMaterial({ map: this.tex.belt, roughness: 0.88, metalness: 0.08 });
+    const hazardMat = new THREE.MeshStandardMaterial({ map: this.tex.hazard, roughness: 0.85, metalness: 0.1 });
     const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.92, 8);
     rollerGeo.rotateX(Math.PI / 2);
     const rollerMat = new THREE.MeshStandardMaterial({ color: 0x5c686e, roughness: 0.65, metalness: 0.35 });
+    const cableTrayMat = new THREE.MeshStandardMaterial({ color: 0x242a2d, roughness: 0.88 });
+    const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0x8f712f, transparent: true, opacity: 0.65 });
 
-    this.laneZs.forEach((lz) => {
+    // Left Warehouse Intake Bulkhead Wall (where the 3 long conveyors emerge from raw ore/scrap tunnels!)
+    const leftWall = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 5.2, 11.5),
+      new THREE.MeshStandardMaterial({ map: this.tex.wall, roughness: 0.88, metalness: 0.14 })
+    );
+    leftWall.position.set(-6.35, 2.6, -1.0);
+    leftWall.receiveShadow = true;
+    this.scene.add(leftWall);
+
+    this.laneZs.forEach((lz, laneIdx) => {
       const g = new THREE.Group();
-      g.position.set(-1.05, 0, lz);
+      // Runs from x = -6.20 all the way to x = +0.96 (7.16 units long!)
+      g.position.set(-2.62, 0, lz);
 
-      // Steel legs
-      for (const lx of [-1.65, -0.55, 0.55, 1.65]) {
+      // Steel support legs along full length
+      for (const lx of [-3.3, -2.2, -1.1, 0.0, 1.1, 2.2, 3.3]) {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.86), legMat);
         leg.position.set(lx, 0.31, 0);
         leg.castShadow = true;
@@ -743,36 +917,92 @@ class DioramaRenderer {
 
       // Side rails
       for (const rz of [-0.40, 0.40]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.16, 0.09), this.railMat);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(7.20, 0.16, 0.09), this.railMat);
         rail.position.set(0, 0.66, rz);
         rail.castShadow = true;
         g.add(rail);
       }
 
-      // Scrolling dark rubber conveyor belt
-      const belt = new THREE.Mesh(new THREE.BoxGeometry(3.58, 0.09, 0.72), beltMat);
+      // Scrolling dark ribbed rubber conveyor belt
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(7.16, 0.09, 0.72), beltMat);
       belt.position.set(0, 0.66, 0);
       belt.receiveShadow = true;
       g.add(belt);
 
-      // Spinning rollers
-      for (let i = 0; i < 8; i++) {
+      // 16 spinning steel rollers down the long belt
+      for (let i = 0; i < 16; i++) {
         const r = new THREE.Mesh(rollerGeo, rollerMat);
-        r.position.set(-1.60 + i * 0.46, 0.58, 0);
+        r.position.set(-3.35 + i * 0.445, 0.58, 0);
         g.add(r);
         this.rollers.push(r);
       }
 
+      // Heavy Steel Left-Wall Intake Tunnel + Dark Rubber Strip Curtain!
+      const tunnel = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.32, 1.18), legMat);
+      tunnel.position.set(-3.45, 0.66, 0);
+      tunnel.castShadow = true;
+      g.add(tunnel);
+      const tunnelTrim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 1.22), hazardMat);
+      tunnelTrim.position.set(-3.10, 1.24, 0);
+      g.add(tunnelTrim);
+      const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.56, 0.78), new THREE.MeshBasicMaterial({ color: 0x0d1012 }));
+      curtain.position.set(-3.11, 0.96, 0);
+      g.add(curtain);
+
+      // Overhead Industrial Quality-Scanner / Welder Arch at world x = +0.28 (local x = +2.90)
+      const arch = new THREE.Group();
+      arch.position.set(2.90, 0, 0);
+      for (const az of [-0.48, 0.48]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.48, 0.14), legMat);
+        post.position.set(0, 0.74, az);
+        post.castShadow = true;
+        arch.add(post);
+      }
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 1.16), hazardMat);
+      cap.position.set(0, 1.44, 0);
+      cap.castShadow = true;
+      arch.add(cap);
+      // Translucent amber/mint laser scanner curtain that flashes when cargo passes underneath!
+      const scanMat = new THREE.MeshBasicMaterial({
+        color: laneIdx === 0 ? 0xd9a14a : laneIdx === 1 ? 0x5bb890 : 0x9e7bb8,
+        transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false
+      });
+      const scanPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.62), scanMat);
+      scanPlane.rotation.y = Math.PI / 2;
+      scanPlane.position.set(0, 1.02, 0);
+      arch.add(scanPlane);
+      this.scannerBeams.push({ mat: scanMat, flash: 0, worldX: 0.28 });
+      g.add(arch);
+
       this.scene.add(g);
+
+      // Stenciled concrete floor lane number ("01", "02", "03") right beside the conveyor!
+      const stencil = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.58, 0.44),
+        new THREE.MeshBasicMaterial({ map: this.tex.laneStencils[laneIdx], transparent: true })
+      );
+      stencil.rotation.x = -Math.PI / 2;
+      stencil.position.set(0.45, 0.015, lz + 0.66);
+      this.scene.add(stencil);
+
+      // Faded yellow floor caution border + recessed floor cable tray between lanes
+      const walkLine = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 0.05), yellowLineMat);
+      walkLine.rotation.x = -Math.PI / 2;
+      walkLine.position.set(-2.5, 0.014, lz + 0.54);
+      this.scene.add(walkLine);
+
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.05, 0.20), cableTrayMat);
+      tray.position.set(-2.5, 0.025, lz + 0.85);
+      this.scene.add(tray);
     });
 
-    // Gritty matte 3D cargo meshes & materials (zero neon glow!)
+    // Gritty matte 3D cargo meshes & materials (expanded variety including hazmat oil barrels!)
     this.itemGeos = {
       scrap_bot: new THREE.BoxGeometry(0.26, 0.18, 0.24),
       wafer_etcher: new THREE.BoxGeometry(0.28, 0.10, 0.26),
-      optic_spinner: new THREE.CylinderGeometry(0.12, 0.12, 0.22, 10),
+      optic_spinner: new THREE.CylinderGeometry(0.12, 0.12, 0.24, 10),
       deck_stamper: new THREE.BoxGeometry(0.32, 0.13, 0.22),
-      synapse_loom: new THREE.CylinderGeometry(0.11, 0.11, 0.28, 8),
+      synapse_loom: new THREE.CylinderGeometry(0.13, 0.13, 0.28, 10),
       drone_foundry: new THREE.BoxGeometry(0.28, 0.22, 0.28),
       quantum_forge: new THREE.BoxGeometry(0.26, 0.24, 0.26),
       singularity_core: new THREE.BoxGeometry(0.28, 0.26, 0.28)
@@ -780,9 +1010,9 @@ class DioramaRenderer {
     this.itemMats = {
       scrap_bot: new THREE.MeshStandardMaterial({ map: this.tex.scrapItem, roughness: 0.85, metalness: 0.22 }),
       wafer_etcher: new THREE.MeshStandardMaterial({ map: this.tex.pcbItem, roughness: 0.72, metalness: 0.18 }),
-      optic_spinner: new THREE.MeshStandardMaterial({ color: 0x9c6b3b, roughness: 0.58, metalness: 0.42 }),
+      optic_spinner: new THREE.MeshStandardMaterial({ map: this.tex.barrel, roughness: 0.76, metalness: 0.28 }),
       deck_stamper: new THREE.MeshStandardMaterial({ map: this.tex.caseItem, roughness: 0.80, metalness: 0.20 }),
-      synapse_loom: new THREE.MeshStandardMaterial({ color: 0x5e506b, roughness: 0.68, metalness: 0.25 }),
+      synapse_loom: new THREE.MeshStandardMaterial({ map: this.tex.barrel, color: 0x7a8f85, roughness: 0.68, metalness: 0.25 }),
       drone_foundry: new THREE.MeshStandardMaterial({ map: this.tex.crate, roughness: 0.84, metalness: 0.12 }),
       quantum_forge: new THREE.MeshStandardMaterial({ map: this.tex.crate, color: 0xc2b08a, roughness: 0.78, metalness: 0.2 }),
       singularity_core: new THREE.MeshStandardMaterial({ map: this.tex.crate, color: 0xd4b26a, roughness: 0.72, metalness: 0.28 })
@@ -1116,10 +1346,151 @@ class DioramaRenderer {
     this.dockGroup = dockGroup;
   }
 
-  // ---- ELEVATED CONTROL TOWER BOOTH + BIG 3D CONTROL PANEL (LEVER + UPGRADE BLOCK!) ----
+  // ---- CREATIVE LIVING FACTORY FLOOR DETAILS (CRANE, FORKLIFT, STEAM, SWEEPER BOT, CLUTTER!) ----
+  buildFactoryLifeAndClutter() {
+    const rustYellow = new THREE.MeshStandardMaterial({ color: 0xa3782c, roughness: 0.78, metalness: 0.28 });
+    const darkIron = new THREE.MeshStandardMaterial({ color: 0x2a3135, roughness: 0.80, metalness: 0.32 });
+    const barrelMat = new THREE.MeshStandardMaterial({ map: this.tex.barrel, roughness: 0.82, metalness: 0.25 });
+    const palletMat = new THREE.MeshStandardMaterial({ map: this.tex.pallet, roughness: 0.90 });
+    const crateMat = new THREE.MeshStandardMaterial({ map: this.tex.crate, roughness: 0.85, metalness: 0.1 });
+    const hazardMat = new THREE.MeshStandardMaterial({ map: this.tex.hazard, roughness: 0.85 });
+
+    // 1. OVERHEAD SLIDING INDUSTRIAL BRIDGE CRANE (glides across ceiling carrying steel hook!)
+    for (const rz of [-4.6, 1.8]) {
+      const runway = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.16, 0.18), darkIron);
+      runway.position.set(-1.5, 4.15, rz);
+      this.scene.add(runway);
+    }
+    this.gantryCrane = new THREE.Group();
+    this.gantryCrane.position.set(-1.6, 4.25, -1.4);
+    for (const gx of [-0.18, 0.18]) {
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 6.6), rustYellow);
+      girder.position.x = gx;
+      girder.castShadow = true;
+      this.gantryCrane.add(girder);
+    }
+    this.craneTrolley = new THREE.Group();
+    this.craneTrolley.position.set(0, -0.06, 0);
+    const trollBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.62), darkIron);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.4, 6), darkIron);
+    cable.position.y = -0.75;
+    const hookBlock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.20, 0.16), hazardMat);
+    hookBlock.position.y = -1.45;
+    this.craneTrolley.add(trollBox, cable, hookBlock);
+    this.gantryCrane.add(this.craneTrolley);
+    this.scene.add(this.gantryCrane);
+
+    // 2. BATTERED 3D INDUSTRIAL FORKLIFT parked at the loading dock staging apron!
+    const fork = new THREE.Group();
+    fork.position.set(0.35, 0, 1.78);
+    fork.rotation.y = 0.35;
+    const fBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.34, 0.42), rustYellow);
+    fBody.position.set(0, 0.26, 0);
+    fBody.castShadow = true;
+    const fCage = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.38), new THREE.MeshStandardMaterial({ color: 0x22272a, wireframe: true }));
+    fCage.position.set(-0.04, 0.62, 0);
+    const fMast = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.34), darkIron);
+    fMast.position.set(0.32, 0.48, 0);
+    for (const fz of [-0.11, 0.11]) {
+      const tine = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.07), darkIron);
+      tine.position.set(0.56, 0.14, fz);
+      fork.add(tine);
+    }
+    const fPallet = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.06, 0.38), palletMat);
+    fPallet.position.set(0.58, 0.19, 0);
+    const fCrate = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.28, 0.30), crateMat);
+    fCrate.position.set(0.58, 0.36, 0);
+    fCrate.castShadow = true;
+    this.forkStrobeMat = new THREE.MeshBasicMaterial({ color: 0xd99b38 });
+    const fStrobe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 8), this.forkStrobeMat);
+    fStrobe.position.set(-0.04, 0.88, 0);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x16191b, roughness: 0.95 });
+    const fwGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8);
+    fwGeo.rotateX(Math.PI / 2);
+    for (const [wx, wz] of [[-0.18, -0.22], [-0.18, 0.22], [0.20, -0.22], [0.20, 0.22]]) {
+      const w = new THREE.Mesh(fwGeo, wheelMat);
+      w.position.set(wx, 0.11, wz);
+      fork.add(w);
+    }
+    fork.add(fBody, fCage, fMast, fPallet, fCrate, fStrobe);
+    this.scene.add(fork);
+
+    // 3. ROAMING FACTORY MAINTENANCE SWEEPER BOT scooting along the front service aisle!
+    this.sweeperBot = new THREE.Group();
+    this.sweeperBot.position.set(-2.2, 0, 1.85);
+    const sbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.18, 12), rustYellow);
+    sbBody.position.y = 0.12;
+    sbBody.castShadow = true;
+    const sbCap = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.08, 10), darkIron);
+    sbCap.position.y = 0.24;
+    this.sweeperBeaconMat = new THREE.MeshBasicMaterial({ color: 0x5cb38c });
+    const sbLight = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), this.sweeperBeaconMat);
+    sbLight.position.y = 0.30;
+    this.sweeperBot.add(sbBody, sbCap, sbLight);
+    this.sweeperDir = 1;
+    this.scene.add(this.sweeperBot);
+
+    // 4. STACKED SHIPPING PALLETS, RUSTED OIL BARRELS & WET ASPHALT PUDDLES!
+    const barrelGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.46, 10);
+    for (const [bx, bz] of [[-3.3, 1.7], [-3.65, 1.95], [-3.25, -4.45], [-3.65, -4.35], [-0.65, -4.55], [0.78, 1.62]]) {
+      const brl = new THREE.Mesh(barrelGeo, barrelMat);
+      brl.position.set(bx, 0.23, bz);
+      brl.castShadow = true;
+      brl.receiveShadow = true;
+      this.scene.add(brl);
+    }
+    // Stacked crate pallets tucked near back wall & left aisle
+    for (const [px, pz, stack] of [[-2.5, -4.55, 2], [-4.5, 1.75, 2], [0.05, -4.55, 1]]) {
+      const pal = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.68), palletMat);
+      pal.position.set(px, 0.04, pz);
+      this.scene.add(pal);
+      for (let s = 0; s < stack; s++) {
+        const cr = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.46), crateMat);
+        cr.position.set(px + (s * 0.04), 0.26 + s * 0.36, pz);
+        cr.rotation.y = s * 0.15;
+        cr.castShadow = true;
+        this.scene.add(cr);
+      }
+    }
+    // Dark glossy rainwater puddles on the wet Truck Dock freight yard tarmac!
+    const puddleMat = new THREE.MeshStandardMaterial({ color: 0x141d22, roughness: 0.12, metalness: 0.65, transparent: true, opacity: 0.72 });
+    for (const [px, pz, rx, rz] of [[2.2, 1.45, 0.7, 0.42], [2.9, -0.35, 0.55, 0.38], [2.1, -2.15, 0.65, 0.45]]) {
+      const pud = new THREE.Mesh(new THREE.CircleGeometry(1, 12), puddleMat);
+      pud.rotation.x = -Math.PI / 2;
+      pud.scale.set(rx, rz, 1);
+      pud.position.set(px, 0.012, pz);
+      this.scene.add(pud);
+    }
+
+    // 5. SUBTLE VOLUMETRIC SODIUM DUST LIGHT CONES under the hanging hangar lamps!
+    const coneGeo = new THREE.ConeGeometry(1.6, 4.2, 12, 1, true);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0xd9a85c, transparent: true, opacity: 0.032, side: THREE.DoubleSide, depthWrite: false
+    });
+    for (const [lx, lz] of [[-1.5, -0.4], [0.2, -2.2], [1.9, -1.2]]) {
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(lx, 2.95, lz);
+      this.scene.add(cone);
+    }
+
+    // 6. HISSING BOILER STEAM VENTS & RISING SMOKE PLUMES along the back wall!
+    this.steamPuffs = [];
+    const puffGeo = new THREE.BoxGeometry(0.28, 0.24, 0.28);
+    const origins = [[-3.1, 2.2, -4.8], [0.1, 2.2, -4.8], [-4.8, 1.4, -2.2]];
+    for (let i = 0; i < 18; i++) {
+      const org = origins[i % origins.length];
+      const mat = new THREE.MeshBasicMaterial({ color: 0x8ea0a6, transparent: true, opacity: 0.16, depthWrite: false });
+      const m = new THREE.Mesh(puffGeo, mat);
+      const age = (i / 18) * 3.0;
+      m.position.set(org[0], org[1] + age * 0.8, org[2]);
+      this.scene.add(m);
+      this.steamPuffs.push({ mesh: m, mat, org, age, speed: 0.55 + (i % 3) * 0.18 });
+    }
+  }
+
+  // ---- ELEVATED CONTROL TOWER BOOTH + BIG 3D CONTROL PANEL (LEVER + PSI DIAL + UPGRADE BLOCK!) ----
   buildControlTowerBoothAndPanel() {
     this.towerGroup = new THREE.Group();
-    // Anchored smoothly with camera look-around so you feel seated inside the Control Tower!
     this.towerGroup.position.set(0, 0, 0);
 
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x232a2e, roughness: 0.78, metalness: 0.32 });
@@ -1127,36 +1498,50 @@ class DioramaRenderer {
     const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: 0.68, metalness: 0.38 });
     const brassMat = new THREE.MeshStandardMaterial({ color: 0x9e783d, roughness: 0.42, metalness: 0.52 });
 
-    // 1. Control Tower Observation Window Frame (angled steel struts & tinted glass border!)
+    // 1. Control Tower Observation Window Frame (angled steel struts, sticky note, dispatch mic, rain glass!)
     for (const sx of [-1.72, 1.72]) {
       const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.6, 0.16), frameMat);
       mullion.position.set(sx, 5.75, 6.45);
-      mullion.rotation.x = 0.16; // Classic angled control-tower glass tilt!
+      mullion.rotation.x = 0.16;
       this.towerGroup.add(mullion);
     }
-    // Thin top observation window header beam
     const topBeam = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.24), frameMat);
     topBeam.position.set(0, 7.22, 6.68);
     this.towerGroup.add(topBeam);
 
-    // Subtle rain-sheened angled observation glass strip near top sill (doesn't wash out factory!)
+    // Subtle raindrop-streaked angled observation window glass!
     const glassPane = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 2.7),
-      new THREE.MeshBasicMaterial({ color: 0x5c7c85, transparent: true, opacity: 0.045, depthWrite: false })
+      new THREE.MeshBasicMaterial({ map: this.tex.glassRain, transparent: true, opacity: 0.28, depthWrite: false })
     );
     glassPane.position.set(0, 5.75, 6.42);
     glassPane.rotation.x = 0.16;
     this.towerGroup.add(glassPane);
 
-    // Lower observation window sill lip joining the Control Panel Desk
+    // Dangling Overhead Dispatch Intercom Mic on upper-left tower frame!
+    const micCord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), new THREE.MeshBasicMaterial({ color: 0x15181a }));
+    micCord.position.set(-1.18, 6.88, 6.66);
+    const micHead = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.09), ironMat);
+    micHead.position.set(-1.18, 6.56, 6.66);
+    this.towerGroup.add(micCord, micHead);
+
+    // Taped Yellowed Sticky Note stuck on lower-left window sill corner!
+    const sticky = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.18, 0.18),
+      new THREE.MeshBasicMaterial({ map: this.tex.stickyNote, transparent: true })
+    );
+    sticky.position.set(-0.74, 4.54, 6.60);
+    sticky.rotation.z = 0.12;
+    this.towerGroup.add(sticky);
+
     const sillBar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.22), ironMat);
     sillBar.position.set(0, 4.46, 6.46);
     this.towerGroup.add(sillBar);
 
-    // 2. BIG ANGLED 3D STEEL CONTROL PANEL CONSOLE DESK (spans lower third of screen!)
+    // 2. BIG ANGLED 3D STEEL CONTROL PANEL CONSOLE DESK
     const panelGroup = new THREE.Group();
     panelGroup.position.set(0, 4.18, 7.12);
-    panelGroup.rotation.x = 0.34; // Tilted ergonomically toward the overseer!
+    panelGroup.rotation.x = 0.34;
 
     const mainDesk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 1.55), consoleMat);
     mainDesk.receiveShadow = true;
@@ -1166,7 +1551,17 @@ class DioramaRenderer {
     frontTrim.position.set(0, 0.14, 0.76);
     panelGroup.add(frontTrim);
 
-    // ---- LEFT HALF OF CONTROL PANEL: BIG 3D MECHANICAL OVERCLOCK LEVER + 8-BAR METER ----
+    // Row of 4 Tiny Brass Industrial Toggle Switches along the top-center console lip!
+    for (let i = 0; i < 4; i++) {
+      const swBase = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 0.03, 8), brassMat);
+      swBase.position.set(-0.08 + i * 0.055, 0.155, -0.48);
+      const swPin = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 6), new THREE.MeshStandardMaterial({ color: 0xbac4c9, metalness: 0.6 }));
+      swPin.position.set(-0.08 + i * 0.055, 0.185, -0.48);
+      swPin.rotation.x = i % 2 === 0 ? 0.35 : -0.35;
+      panelGroup.add(swBase, swPin);
+    }
+
+    // ---- LEFT HALF OF CONTROL PANEL: BIG 3D MECHANICAL OVERCLOCK LEVER + ANALOG PSI DIAL + 8-BAR METER ----
     const leverUnit = new THREE.Group();
     leverUnit.position.set(-0.37, 0.14, -0.02);
     leverUnit.scale.set(0.94, 0.94, 0.94);
@@ -1181,6 +1576,22 @@ class DioramaRenderer {
       leverUnit.add(bolt);
     }
 
+    // Real Working 3D Analog Brass Pressure Gauge Dial right above the LED bar!
+    const dialRim = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.10, 0.035, 14), brassMat);
+    dialRim.position.set(-0.17, 0.15, -0.26);
+    const dialFace = new THREE.Mesh(
+      new THREE.CircleGeometry(0.085, 14),
+      new THREE.MeshBasicMaterial({ map: this.tex.pressureDial })
+    );
+    dialFace.rotation.x = -Math.PI / 2;
+    dialFace.position.set(-0.17, 0.170, -0.26);
+    this.dialNeedlePivot = new THREE.Group();
+    this.dialNeedlePivot.position.set(-0.17, 0.174, -0.26);
+    const needle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.008, 0.068), new THREE.MeshBasicMaterial({ color: 0xd9424b }));
+    needle.position.z = -0.028;
+    this.dialNeedlePivot.add(needle);
+    leverUnit.add(dialRim, dialFace, this.dialNeedlePivot);
+
     // Machined brass slot track + recessed dark channel
     const slotRim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.56), brassMat);
     slotRim.position.set(0.08, 0.15, -0.02);
@@ -1189,7 +1600,6 @@ class DioramaRenderer {
     slotCut.position.set(0.08, 0.155, -0.02);
     leverUnit.add(slotCut);
 
-    // Riveted "OVERCLOCK" faceplate on front edge of lever housing
     const leverPlate = new THREE.Mesh(
       new THREE.PlaneGeometry(0.54, 0.15),
       new THREE.MeshBasicMaterial({ map: this.tex.leverLabel })
@@ -1204,8 +1614,8 @@ class DioramaRenderer {
       const ledMat = new THREE.MeshStandardMaterial({
         color: 0x1c2326, emissive: 0x52b086, emissiveIntensity: 0.04, roughness: 0.38
       });
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.048), ledMat);
-      led.position.set(-0.17, 0.16, 0.20 - i * 0.064);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.036, 0.038), ledMat);
+      led.position.set(-0.17, 0.155, 0.21 - i * 0.048);
       leverUnit.add(led);
       this.leverLeds.push(ledMat);
     }
@@ -1465,7 +1875,7 @@ class DioramaRenderer {
       const dx = e.clientX - this.dragStartX;
       if (Math.abs(dx) > 10) this.dragMoved = true;
       if (this.dragMoved) {
-        this.panTarget = Math.max(-1.6, Math.min(1.6, this.dragStartPan - dx * 0.008));
+        this.panTarget = Math.max(-3.4, Math.min(2.0, this.dragStartPan - dx * 0.009));
       }
     });
 
@@ -1554,7 +1964,7 @@ class DioramaRenderer {
   }
 
   spawnBeltItem(machineId = null, isCrit = false) {
-    if (this.beltItems.length >= 24) return;
+    if (this.beltItems.length >= 34) return;
     let id = machineId;
     if (!id) {
       const owned = MACHINES.filter(m => (this.engine.machines[m.id] || 0) > 0);
@@ -1569,17 +1979,18 @@ class DioramaRenderer {
     mesh.receiveShadow = true;
 
     const info = this.machineLaneMap[id] || { lane: 0, x: -2.35 };
-    // Ensure item spawns on an active truck dock lane (or distributes across active lanes!)
     const activeLanes = this.truckBays.filter(b => b.active).map(b => b.idx);
     const laneIdx = activeLanes.includes(info.lane)
       ? info.lane
       : activeLanes[Math.floor(Math.random() * activeLanes.length)] ?? 0;
 
     const laneZ = this.laneZs[laneIdx];
-    const startX = info.x + (Math.random() - 0.5) * 0.22;
-    mesh.position.set(startX, 1.15, laneZ + (Math.random() - 0.5) * 0.14);
+    // Half of items emerge from the far-left wall intake tunnel so the full 7.2-unit conveyor streams end-to-end!
+    const fromTunnel = !machineId && Math.random() < 0.52;
+    const startX = fromTunnel ? (-5.55 + Math.random() * 0.6) : (info.x + (Math.random() - 0.5) * 0.24);
+    mesh.position.set(startX, fromTunnel ? 0.80 : 1.15, laneZ + (Math.random() - 0.5) * 0.14);
     this.scene.add(mesh);
-    this.beltItems.push({ mesh, id, laneIdx, crit, vy: 0, spin: (Math.random() - 0.5) * 1.4 });
+    this.beltItems.push({ mesh, id, laneIdx, crit, scanned: false, vy: 0, spin: (Math.random() - 0.5) * 1.4 });
   }
 
   spawn3DSparks(origin, colorHex, count = 6) {
@@ -1716,6 +2127,14 @@ class DioramaRenderer {
       m.emissiveIntensity = on ? 1.15 : 0.03;
     }
 
+    // Sweep the Brass Analog PSI Pressure Dial needle smoothly into the red zone!
+    if (this.dialNeedlePivot) {
+      const targetRot = 2.15 - (comboRatio * 3.8 + pullAmt * 0.55) + Math.sin(t * 22) * (0.03 + pullAmt * 0.08);
+      this.dialNeedlePivot.rotation.y += (targetRot - this.dialNeedlePivot.rotation.y) * Math.min(1, dt * 12);
+    }
+    // Trickling raindrops sliding slowly down the Control Tower glass!
+    this.tex.glassRain.offset.y += dt * 0.16;
+
     // 2. Animate 3D Upgrade Block Push-Buttons (physical press depression + live status LEDs!)
     const canBuild = MACHINES.some((m, i) => eng.isMachineRevealed(m, i) && eng.credits >= eng.getBulkCost(m.id, 1));
     const canTech = UPGRADE_TREE.some(u => eng.canBuyUpgrade(u.id));
@@ -1743,12 +2162,12 @@ class DioramaRenderer {
       this.updateDeskCRT();
     }
 
-    // 3. Scroll all 3 parallel conveyor belts & spin rollers!
+    // 3. Scroll all 3 long parallel conveyor belts & spin rollers!
     const beltTier = eng.hasUpgrade('u_belt_2') ? 2 : eng.hasUpgrade('u_belt_1') ? 1 : 0;
     this.railMat.color.setHex(beltTier === 2 ? 0x9c7b38 : beltTier === 1 ? 0x4a6b60 : 0x455054);
 
     const beltSpeed = (1.35 + beltTier * 0.48) * (1 + (eng.combo - 1) * 0.32) * (frenzy ? 1.7 : 1);
-    this.tex.belt.offset.x -= beltSpeed * 0.36 * dt;
+    this.tex.belt.offset.x -= beltSpeed * 0.42 * dt;
     for (const r of this.rollers) r.rotation.z -= beltSpeed * 2.3 * dt;
 
     // 4. Unlock Truck Dock Bays 2 & 3 as factory expands!
@@ -1765,9 +2184,9 @@ class DioramaRenderer {
       bay.door.position.y += (targetDoorY - bay.door.position.y) * Math.min(1, dt * 6);
     }
 
-    // Spawn passive cargo across active conveyor lanes
+    // Spawn passive cargo across active long conveyor lanes
     if (totalOwned > 0) {
-      const rate = Math.min(5.2, 0.8 + Math.log2(totalOwned + 1) * 0.85) * (frenzy ? 1.45 : 1);
+      const rate = Math.min(6.4, 1.1 + Math.log2(totalOwned + 1) * 0.95) * (frenzy ? 1.45 : 1);
       this.itemSpawnAccum += rate * dt;
       if (this.itemSpawnAccum >= 1) {
         this.itemSpawnAccum -= 1;
@@ -1775,7 +2194,13 @@ class DioramaRenderer {
       }
     }
 
-    // Move gritty 3D items straight down their conveyor lane & into their Docked Truck!
+    // Decay quality-scanner arch flashes
+    for (const sb of this.scannerBeams) {
+      if (sb.flash > 0) sb.flash = Math.max(0, sb.flash - dt * 3.5);
+      sb.mat.opacity = 0.12 + sb.flash * 0.45;
+    }
+
+    // Move gritty 3D items straight down their 7.2-unit conveyor lane, through scanner arch, into Docked Truck!
     for (let i = this.beltItems.length - 1; i >= 0; i--) {
       const it = this.beltItems[i];
       if (it.mesh.position.x > 0.72) {
@@ -1784,8 +2209,18 @@ class DioramaRenderer {
         it.vy -= 9.0 * dt;
         it.mesh.position.y = Math.max(0.80, it.mesh.position.y + it.vy * dt);
       }
-      it.mesh.position.x += beltSpeed * 0.95 * dt;
+      it.mesh.position.x += beltSpeed * 0.98 * dt;
       it.mesh.rotation.y += it.spin * dt;
+
+      // Trigger Quality-Scanner Laser Arch flash + micro-sparks!
+      if (!it.scanned && it.mesh.position.x >= 0.25) {
+        it.scanned = true;
+        const sb = this.scannerBeams[it.laneIdx];
+        if (sb) sb.flash = 1.0;
+        if (Math.random() < 0.45) {
+          this.spawn3DSparks(new THREE.Vector3(0.28, 0.95, this.laneZs[it.laneIdx]), 0xd9a14a, 2);
+        }
+      }
 
       if (it.mesh.position.x >= 1.38) {
         this.scene.remove(it.mesh);
@@ -1887,6 +2322,36 @@ class DioramaRenderer {
       }
     }
 
+    // 7. Animate Living Factory Floor Details (Gantry Crane, Forklift Strobe, Sweeper Bot, Boiler Steam!)
+    if (this.gantryCrane) {
+      this.gantryCrane.position.x = -1.8 + Math.sin(t * 0.28) * 2.1;
+      this.craneTrolley.position.z = Math.sin(t * 0.45) * 1.7;
+    }
+    if (this.forkStrobeMat) {
+      this.forkStrobeMat.color.setHex(Math.sin(t * 8) > 0 ? 0xe8ab48 : 0x453112);
+    }
+    if (this.sweeperBot) {
+      this.sweeperBot.position.x += this.sweeperDir * 0.55 * dt;
+      if (this.sweeperBot.position.x > -0.45) this.sweeperDir = -1;
+      if (this.sweeperBot.position.x < -4.2) this.sweeperDir = 1;
+      this.sweeperBeaconMat.color.setHex(Math.sin(t * 6) > 0 ? 0x67b896 : 0x264538);
+    }
+    if (this.steamPuffs) {
+      for (const sp of this.steamPuffs) {
+        sp.age += dt * sp.speed;
+        if (sp.age > 3.0) sp.age -= 3.0;
+        const p = sp.age / 3.0;
+        sp.mesh.position.set(
+          sp.org[0] + Math.sin(t + sp.org[0]) * 0.25 * p,
+          sp.org[1] + p * 2.4,
+          sp.org[2] + p * 0.3
+        );
+        const sc = 0.65 + p * 1.6;
+        sp.mesh.scale.set(sc, sc, sc);
+        sp.mat.opacity = Math.sin(p * Math.PI) * 0.16;
+      }
+    }
+
     // Upgrade Visuals
     const hasArms = eng.hasUpgrade('u_arms');
     this.loaderArms.visible = hasArms;
@@ -1906,7 +2371,16 @@ class DioramaRenderer {
       }
     });
 
-    // City sky-barges, blinking tower beacons & rain outside hangar windows
+    // City searchlights, elevated maglev train, sky-barges, tower beacons & rain outside hangar windows!
+    if (this.searchlights) {
+      for (const sl of this.searchlights) {
+        sl.pivot.rotation.z = Math.sin(t * 0.42 + sl.phase) * 0.48;
+      }
+    }
+    if (this.maglevTrain) {
+      this.maglevTrain.position.x += dt * 2.4;
+      if (this.maglevTrain.position.x > 13.5) this.maglevTrain.position.x = -16.5;
+    }
     for (const rb of this.roofBeacons) {
       rb.mat.color.setHex(Math.sin(t * 2.5 + rb.phase) > 0 ? 0xd93a3e : 0x3b1214);
     }
@@ -1921,7 +2395,7 @@ class DioramaRenderer {
       rp[i] -= dt * 0.40;
       if (rp[i + 1] < 1.8) {
         rp[i + 1] = 9.5;
-        rp[i] = (Math.random() - 0.5) * 18;
+        rp[i] = (Math.random() - 0.5) * 19;
       }
     }
     this.rainPoints.geometry.attributes.position.needsUpdate = true;
