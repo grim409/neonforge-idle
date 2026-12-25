@@ -454,22 +454,22 @@ class GameUI {
         const ctaEl = document.getElementById('nova-cta');
 
         if (st === 0) {
-          msgEl.innerHTML = 'Welcome to Lower Levels Sector-09! <strong>Grab & hold the big red 3D Lever</strong> on your workbench to supercharge output!';
+          msgEl.innerHTML = 'Welcome to Control Tower 09! <strong>Grab & hold the red 3D Lever</strong> on your left console to overclock the conveyors below!';
           ctaEl.style.display = 'none';
         } else if (st === 1) {
           msgEl.innerHTML = this.activeTab === 'build'
-            ? 'Buy <strong>3 Scrap Bots</strong> below! Watch them assemble in 3D above & fill trucks at your Loading Docks.'
-            : 'Nice! Tap the <strong>3D Scrap Bot</strong> pad in the bay (or open <strong>🏭 BUILD</strong>) to buy 3 Bots!';
+            ? 'Buy <strong>3 Scrap Bots</strong> below! Watch them assemble on the factory floor & load trucks across all 3 docks.'
+            : 'Nice! Press the <strong>3D BUILD button</strong> on your control panel (or tap <strong>🏭 BUILD</strong>) to add 3 Scrap Bots!';
           ctaEl.style.display = this.activeTab === 'build' ? 'none' : 'inline-block';
           ctaEl.textContent = 'BUILD →';
         } else if (st === 2) {
           msgEl.innerHTML = this.activeTab === 'upgrades'
-            ? 'Tap any <strong>glowing mint node</strong> below to install your first circuit mod!'
-            : 'Cash ready! Tap your desk <strong>3D CRT</strong> or open <strong>⚡ TECH</strong> to install your first upgrade.';
+            ? 'Tap any <strong>glowing node</strong> below to install your first circuit mod!'
+            : 'Cash ready! Press the <strong>3D TECH button</strong> on your control panel (or tap <strong>⚡ TECH</strong>) for your first upgrade.';
           ctaEl.style.display = this.activeTab === 'upgrades' ? 'none' : 'inline-block';
           ctaEl.textContent = 'TECH →';
         } else {
-          msgEl.innerHTML = 'You\'re rolling! Drag the 3D bay to look around, blast <strong>Golden Drones</strong> outside the window, and <strong>Reboot</strong> at ₡5M for Ψ Shards!';
+          msgEl.innerHTML = 'You\'re in command! Drag across the tower window to pan the factory, blast <strong>Golden Drones</strong> outside the hangar, and <strong>Reboot</strong> at ₡5M!';
           ctaEl.style.display = 'inline-block';
           ctaEl.textContent = 'PLAY! →';
         }

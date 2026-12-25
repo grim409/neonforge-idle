@@ -1,8 +1,10 @@
 // ============================================================================
-// NEONFORGE // LOWER LEVELS — Gritty 3D Pixel-Cyberpunk Workshop Engine
-// Aesthetic: Probably Stolen (gritty matte weathered pixel-3D, rust, grime,
-// warm dim tungsten lamps, shadows) x Egg, Inc. (multi-bay Truck Loading Docks
-// + prominent mechanical lever) x The Tower (clean deep incremental HUD).
+// NEONFORGE // LOWER LEVELS — Elevated Control Tower 3D Factory Engine
+// Perspective: First-person gritty elevated Control Tower looking DOWN through
+// angled observation windows at 3 parallel conveyors, all 8 machines, 3-bay
+// grounded Truck Loading Docks, and giant hangar windows onto a rainy
+// cyberpunk megacity — with a BIG foreground 3D Control Panel featuring the
+// mechanical Overclock Lever AND the tactile 3D Upgrade Block of Controls!
 // ============================================================================
 
 import * as THREE from '../vendor/three.module.min.js';
@@ -44,6 +46,10 @@ class SoundSynth {
     if (kind === 'tap') {
       osc('triangle', 210, 340, 0.05, 0.045);
       osc('square', 110, 82, 0.035, 0.02);
+    } else if (kind === 'switch') {
+      // Heavy industrial pushbutton click-clack
+      osc('square', 320, 140, 0.045, 0.065);
+      osc('triangle', 540, 380, 0.035, 0.04, 0.02);
     } else if (kind === 'lever_pull') {
       osc('sawtooth', 145, 48, 0.14, 0.09);
       osc('square', 84, 56, 0.10, 0.065, 0.025);
@@ -84,31 +90,25 @@ function seededRand(seed) {
   };
 }
 
-function addGrit(ctx, w, h, seed, amount = 0.14, rustSpots = 6) {
+function addGrit(ctx, w, h, seed, amount = 0.18, rustSpots = 6) {
   const rnd = seededRand(seed);
-  // Fine soot / dust / weathered paint grain
   const count = Math.floor(w * h * amount);
   for (let i = 0; i < count; i++) {
     const x = Math.floor(rnd() * w);
     const y = Math.floor(rnd() * h);
     const dark = rnd() > 0.38;
     ctx.fillStyle = dark
-      ? `rgba(8, 10, 12, ${(0.12 + rnd() * 0.24).toFixed(2)})`
-      : `rgba(195, 185, 165, ${(0.05 + rnd() * 0.10).toFixed(2)})`;
+      ? `rgba(8, 10, 12, ${(0.12 + rnd() * 0.22).toFixed(2)})`
+      : `rgba(195, 185, 165, ${(0.05 + rnd() * 0.09).toFixed(2)})`;
     ctx.fillRect(x, y, 1, 1);
   }
-  // Oxidized rust & oil stains
   for (let i = 0; i < rustSpots; i++) {
     const rx = Math.floor(rnd() * (w - 6));
     const ry = Math.floor(rnd() * (h - 6));
     const rw = 2 + Math.floor(rnd() * 6);
-    const rh = 2 + Math.floor(rnd() * 8);
-    ctx.fillStyle = rnd() > 0.4 ? 'rgba(92, 50, 28, 0.42)' : 'rgba(22, 20, 18, 0.38)';
+    const rh = 2 + Math.floor(rnd() * 7);
+    ctx.fillStyle = rnd() > 0.42 ? 'rgba(94, 52, 28, 0.38)' : 'rgba(20, 18, 16, 0.34)';
     ctx.fillRect(rx, ry, rw, rh);
-    if (rnd() > 0.5) {
-      ctx.fillStyle = 'rgba(118, 65, 34, 0.30)';
-      ctx.fillRect(rx + 1, ry + 1, Math.max(1, rw - 2), Math.max(1, rh - 2));
-    }
   }
 }
 
@@ -132,7 +132,7 @@ function makePixelTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
-// ---- GRITTY FULL-SCREEN 3D PIXEL-CYBERPUNK WORKSHOP ENGINE ----
+// ---- CONTROL TOWER 3D WORKSHOP RENDERER ----
 class DioramaRenderer {
   constructor(canvas, engine, onInteract, onOpenTab) {
     this.canvas = canvas;
@@ -141,11 +141,11 @@ class DioramaRenderer {
     this.onOpenTab = onOpenTab;
     this.clock = 0;
 
-    // Tactile smooth lever & camera pan state
+    // Tactile smooth lever, button press, and gentle look-around pan
     this.holdingLever = false;
     this.holdAccum = 0;
-    this.leverAngle = -0.44;
-    this.leverTarget = -0.44;
+    this.leverAngle = -0.42;
+    this.leverTarget = -0.42;
     this.leverShake = 0;
     this.panX = 0;
     this.panTarget = 0;
@@ -155,19 +155,17 @@ class DioramaRenderer {
     this.dragMoved = false;
 
     this.beltItems = [];
-    this.dockChuteItems = [];
     this.sparks = [];
     this.popups = [];
     this.itemSpawnAccum = 0;
     this.laserLife = 0;
     this.laserMesh = null;
     this.crtAccum = 0;
-    this.nextDockIdx = 0;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
 
-    // Minimal crisp 2D overlay (only +₡ popups, Golden Drone reticle, subtle lever label when tutorial step 0)
+    // Minimal crisp overlay (+₡ popups, Golden Drone reticle, subtle lever callout)
     this.overlay = document.createElement('canvas');
     this.overlay.className = 'diorama-overlay';
     this.canvas.parentElement.appendChild(this.overlay);
@@ -175,13 +173,12 @@ class DioramaRenderer {
 
     this.initTextures();
     this.initThree();
-    this.buildWorkshopShell();
-    this.buildSkylineWindow();
-    this.buildBackWallProps();
-    this.buildConveyor();
+    this.buildWarehouseFloorAndWalls();
+    this.buildCyberpunkCitySkyline();
+    this.buildParallelConveyors();
     this.buildMachineBays();
     this.buildTruckLoadingDocks();
-    this.buildForegroundWorkbench();
+    this.buildControlTowerBoothAndPanel();
     this.buildUpgradeVisuals();
     this.buildGoldenDrone();
     this.bindInput();
@@ -191,110 +188,90 @@ class DioramaRenderer {
   initTextures() {
     this.tex = {};
 
-    // 1. Gritty Oil-Stained Concrete & Riveted Steel Floor
+    // 1. Gritty Oiled Concrete & Steel Grate Warehouse Floor
     this.tex.floor = makePixelTex(64, 64, (g) => {
-      g.fillStyle = '#262b2d';
+      g.fillStyle = '#2a3033';
       g.fillRect(0, 0, 64, 64);
-      g.fillStyle = '#2e3436';
+      g.fillStyle = '#333a3d';
       g.fillRect(2, 2, 28, 28);
       g.fillRect(34, 34, 28, 28);
-      g.fillStyle = '#23282a';
+      g.fillStyle = '#262c2e';
       g.fillRect(34, 2, 28, 28);
       g.fillRect(2, 34, 28, 28);
-      // Grate lines
-      g.fillStyle = '#181c1e';
+      g.fillStyle = '#1b2022';
       for (let y = 6; y < 60; y += 6) {
         g.fillRect(5, y, 22, 2);
         g.fillRect(37, y, 22, 2);
       }
-      // Subtle rivets
-      g.fillStyle = '#4e575a';
+      g.fillStyle = '#535d61';
       for (const [bx, by] of [[3,3],[28,3],[3,28],[28,28],[35,35],[60,35],[35,60],[60,60]]) {
         g.fillRect(bx, by, 2, 2);
       }
-      addGrit(g, 64, 64, 101, 0.22, 10);
-    }, 6, 5);
+      addGrit(g, 64, 64, 101, 0.20, 9);
+    }, 7, 6);
 
-    // 2. Wet Rainy Concrete Tarmac (Truck Loading Yard)
+    // 2. Wet Asphalt Freight Yard Tarmac
     this.tex.asphalt = makePixelTex(64, 64, (g) => {
-      g.fillStyle = '#1d2124';
+      g.fillStyle = '#1e2326';
       g.fillRect(0, 0, 64, 64);
-      // Cracks & tire skid marks
-      g.fillStyle = '#15181a';
+      g.fillStyle = '#161a1c';
       g.fillRect(0, 12, 64, 5);
       g.fillRect(0, 44, 64, 5);
-      g.fillStyle = '#272c30';
-      g.fillRect(10, 26, 20, 2);
-      g.fillRect(38, 28, 16, 1);
-      addGrit(g, 64, 64, 202, 0.30, 8);
+      g.fillStyle = '#282e32';
+      g.fillRect(10, 26, 22, 2);
+      addGrit(g, 64, 64, 202, 0.28, 7);
     }, 4, 4);
 
-    // 3. Weathered Oxidized Bulkhead Wall (Probably Stolen Lower Levels)
+    // 3. Weathered Industrial Bulkhead Wall
     this.tex.wall = makePixelTex(64, 64, (g) => {
-      g.fillStyle = '#283032';
+      g.fillStyle = '#2b3336';
       g.fillRect(0, 0, 64, 64);
-      g.fillStyle = '#313b3d';
+      g.fillStyle = '#343e42';
       g.fillRect(2, 2, 60, 28);
       g.fillRect(2, 34, 60, 28);
-      g.fillStyle = '#191f21';
+      g.fillStyle = '#1a2022';
       g.fillRect(0, 31, 64, 2);
       g.fillRect(31, 0, 2, 64);
-      // Vertical rust drip streaks under panel seams
-      g.fillStyle = '#573524';
-      g.fillRect(12, 33, 4, 14);
-      g.fillRect(46, 3, 5, 11);
-      g.fillRect(24, 33, 3, 9);
-      g.fillStyle = '#536064';
-      for (let x = 5; x < 62; x += 12) {
-        g.fillRect(x, 4, 2, 2);
-        g.fillRect(x, 26, 2, 2);
-        g.fillRect(x, 36, 2, 2);
-        g.fillRect(x, 58, 2, 2);
-      }
-      addGrit(g, 64, 64, 303, 0.24, 12);
-    }, 5, 3);
+      g.fillStyle = '#593625';
+      g.fillRect(12, 33, 4, 13);
+      g.fillRect(46, 3, 5, 10);
+      addGrit(g, 64, 64, 303, 0.22, 10);
+    }, 5, 2);
 
-    // 4. Scuffed Steel & Dark Oak Workbench Counter (matte, heavily worn)
-    this.tex.desk = makePixelTex(64, 32, (g) => {
-      g.fillStyle = '#2b2825';
-      g.fillRect(0, 0, 64, 32);
-      g.fillStyle = '#35312c';
-      g.fillRect(2, 2, 60, 28);
-      g.fillStyle = '#1d1b19';
-      g.fillRect(0, 0, 64, 2);
-      g.fillRect(0, 30, 64, 2);
-      // Scratches & coffee ring stain
-      g.fillStyle = '#4c463f';
-      g.fillRect(10, 9, 15, 1);
-      g.fillRect(35, 20, 17, 1);
-      g.fillStyle = '#593c28';
-      g.fillRect(46, 7, 7, 6);
-      g.fillStyle = '#8f6c3a';
-      g.fillRect(3, 4, 2, 2); g.fillRect(59, 4, 2, 2);
-      g.fillRect(3, 26, 2, 2); g.fillRect(59, 26, 2, 2);
-      addGrit(g, 64, 32, 404, 0.22, 6);
-    }, 3, 1);
+    // 4. Control Tower Sloped Steel Console Surface (scuffed dark brushed gunmetal)
+    this.tex.console = makePixelTex(64, 64, (g) => {
+      g.fillStyle = '#2a3135';
+      g.fillRect(0, 0, 64, 64);
+      g.fillStyle = '#323a3f';
+      g.fillRect(2, 2, 60, 60);
+      g.fillStyle = '#1d2225';
+      g.fillRect(0, 31, 64, 2);
+      g.fillRect(31, 0, 2, 64);
+      // Recessed vent louvers & hex bolts
+      g.fillStyle = '#4c575c';
+      for (const [x, y] of [[4,4],[58,4],[4,58],[58,58],[34,4],[34,58]]) g.fillRect(x, y, 2, 2);
+      addGrit(g, 64, 64, 404, 0.20, 6);
+    }, 2, 1);
 
-    // 5. Gritty Rubber Industrial Conveyor Belt (dark ribbed rubber + faded ochre arrows)
+    // 5. Gritty Rubber Conveyor Belt with muted ochre arrows
     this.tex.belt = makePixelTex(64, 32, (g) => {
-      g.fillStyle = '#1c2022';
+      g.fillStyle = '#1c2124';
       g.fillRect(0, 0, 64, 32);
-      g.fillStyle = '#272c2f';
+      g.fillStyle = '#282e32';
       for (let x = 0; x < 64; x += 8) g.fillRect(x, 2, 6, 28);
-      g.fillStyle = '#131618';
+      g.fillStyle = '#14171a';
       for (let x = 0; x < 64; x += 8) g.fillRect(x + 6, 0, 2, 32);
-      // Worn muted ochre paint chevrons (NOT bright glowing neon!)
-      g.fillStyle = '#9c7838';
+      g.fillStyle = '#a67f38';
       for (let i = 0; i < 5; i++) {
         g.fillRect(14 + i * 2, 11 + i, 2, 2);
         g.fillRect(14 + i * 2, 19 - i, 2, 2);
         g.fillRect(46 + i * 2, 11 + i, 2, 2);
         g.fillRect(46 + i * 2, 19 - i, 2, 2);
       }
-      addGrit(g, 64, 32, 505, 0.22, 5);
+      addGrit(g, 64, 32, 505, 0.20, 4);
     }, 4, 1);
 
-    // 6. Heavily Weathered Muted Ochre/Charcoal Hazard Stripes
+    // 6. Weathered Muted Hazard Stripes
     this.tex.hazard = makePixelTex(32, 32, (g) => {
       g.fillStyle = '#a87d2e';
       g.fillRect(0, 0, 32, 32);
@@ -304,93 +281,82 @@ class DioramaRenderer {
           if (((x + y) % 16) < 8) g.fillRect(x, y, 1, 1);
         }
       }
-      addGrit(g, 32, 32, 606, 0.28, 6);
+      addGrit(g, 32, 32, 606, 0.26, 5);
     }, 3, 1);
 
-    // 7. Corrugated Roll-Up Dock Bay Shutter Door
+    // 7. Corrugated Dock Roll-Up Shutter Door
     this.tex.shutter = makePixelTex(32, 48, (g) => {
-      g.fillStyle = '#2d3438';
+      g.fillStyle = '#2f363a';
       g.fillRect(0, 0, 32, 48);
       for (let y = 0; y < 48; y += 4) {
-        g.fillStyle = '#3c454a';
+        g.fillStyle = '#3f484d';
         g.fillRect(0, y, 32, 2);
         g.fillStyle = '#1d2225';
         g.fillRect(0, y + 2, 32, 1);
       }
-      // Faded yellow safety bar at bottom
       g.fillStyle = '#8c6928';
       g.fillRect(0, 42, 32, 4);
-      addGrit(g, 32, 48, 707, 0.24, 6);
+      addGrit(g, 32, 48, 707, 0.22, 5);
     });
 
-    // 8. Gritty Weathered Machine Housing Texture (vents, rust, chipped enamel)
+    // 8. Machine Housing Metal Panel
     this.tex.machinePanel = makePixelTex(48, 48, (g) => {
-      g.fillStyle = '#3b4448';
+      g.fillStyle = '#404a4f';
       g.fillRect(0, 0, 48, 48);
-      g.fillStyle = '#2e3639';
+      g.fillStyle = '#313a3e';
       g.fillRect(3, 3, 42, 42);
-      // Louver vents
-      g.fillStyle = '#161b1d';
+      g.fillStyle = '#171c1f';
       for (let y = 8; y <= 20; y += 4) g.fillRect(6, y, 18, 2);
-      // Small recessed amber/green status meter
-      g.fillStyle = '#101c19';
+      g.fillStyle = '#111f1b';
       g.fillRect(28, 8, 12, 10);
-      g.fillStyle = '#4cb888';
+      g.fillStyle = '#52b58b';
       g.fillRect(30, 11, 5, 2);
       g.fillStyle = '#c98e38';
       g.fillRect(30, 14, 8, 2);
-      // Worn warning stencil
       g.fillStyle = '#9c752b';
       g.fillRect(6, 30, 14, 7);
       g.fillStyle = '#1a1d1f';
       g.fillRect(8, 32, 10, 3);
-      // Rivets
-      g.fillStyle = '#626f75';
-      g.fillRect(4, 4, 2, 2); g.fillRect(42, 4, 2, 2);
-      g.fillRect(4, 42, 2, 2); g.fillRect(42, 42, 2, 2);
-      addGrit(g, 48, 48, 808, 0.25, 8);
+      addGrit(g, 48, 48, 808, 0.24, 7);
     });
 
-    // 9. Gritty Stenciled Shipping Crate (matte wood/steel cargo box — NO neon!)
+    // 9. Gritty Matte Cargo Crates & Belt Items
     this.tex.crate = makePixelTex(32, 32, (g) => {
-      g.fillStyle = '#6e5033';
+      g.fillStyle = '#735334';
       g.fillRect(0, 0, 32, 32);
-      g.fillStyle = '#7d5c3b';
+      g.fillStyle = '#85613e';
       g.fillRect(3, 3, 26, 26);
-      g.fillStyle = '#523922';
+      g.fillStyle = '#543b23';
       g.fillRect(3, 10, 26, 2);
       g.fillRect(3, 20, 26, 2);
-      // Dark steel edge brackets
       g.fillStyle = '#333b40';
       g.fillRect(0, 0, 32, 3); g.fillRect(0, 29, 32, 3);
       g.fillRect(0, 0, 3, 32); g.fillRect(29, 0, 3, 32);
-      // Paper shipping manifest label
-      g.fillStyle = '#c4baa3';
+      g.fillStyle = '#c7bda6';
       g.fillRect(8, 12, 14, 7);
       g.fillStyle = '#242424';
       g.fillRect(10, 14, 2, 3); g.fillRect(13, 14, 1, 3); g.fillRect(16, 14, 4, 3);
-      addGrit(g, 32, 32, 909, 0.22, 4);
+      addGrit(g, 32, 32, 909, 0.20, 4);
     });
 
-    // 10. Gritty Belt Item Textures (matte weathered scrap, dark PCB box, brass coil, military deck)
     this.tex.scrapItem = makePixelTex(24, 24, (g) => {
-      g.fillStyle = '#4e5559';
+      g.fillStyle = '#545c61';
       g.fillRect(0, 0, 24, 24);
-      g.fillStyle = '#6b422a';
+      g.fillStyle = '#73472d';
       g.fillRect(3, 4, 10, 8);
       g.fillStyle = '#2d3336';
       g.fillRect(0, 11, 24, 3);
-      g.fillStyle = '#8f7245';
+      g.fillStyle = '#997a49';
       g.fillRect(14, 15, 6, 5);
-      addGrit(g, 24, 24, 910, 0.25, 3);
+      addGrit(g, 24, 24, 910, 0.22, 3);
     });
 
     this.tex.pcbItem = makePixelTex(24, 24, (g) => {
-      g.fillStyle = '#1f362c';
+      g.fillStyle = '#233d32';
       g.fillRect(0, 0, 24, 24);
-      g.fillStyle = '#2a4a3c';
+      g.fillStyle = '#2f5243';
       g.fillRect(2, 2, 20, 20);
-      g.fillStyle = '#a8843b';
+      g.fillStyle = '#b08b3e';
       g.fillRect(4, 5, 16, 2);
       g.fillRect(4, 15, 12, 2);
       g.fillStyle = '#1a1e20';
@@ -399,162 +365,134 @@ class DioramaRenderer {
     });
 
     this.tex.caseItem = makePixelTex(24, 24, (g) => {
-      g.fillStyle = '#38403b';
+      g.fillStyle = '#3d4741';
       g.fillRect(0, 0, 24, 24);
       g.fillStyle = '#242926';
       g.fillRect(2, 10, 20, 4);
-      g.fillStyle = '#9e7a3c';
+      g.fillStyle = '#a37e3e';
       g.fillRect(5, 9, 4, 6);
       g.fillRect(15, 9, 4, 6);
-      addGrit(g, 24, 24, 912, 0.22, 3);
+      addGrit(g, 24, 24, 912, 0.20, 3);
     });
 
-    // 11. Gritty Weathered Box-Truck Trailer Side Texture (corrugated steel + stenciled "SEC-09")
+    // 10. Box-Truck Trailer Side ("SEC-09")
     this.tex.trailerSide = makePixelTex(64, 40, (g) => {
-      g.fillStyle = '#454e4c';
+      g.fillStyle = '#4a5452';
       g.fillRect(0, 0, 64, 40);
       for (let x = 2; x < 62; x += 6) {
-        g.fillStyle = '#515c59';
+        g.fillStyle = '#586360';
         g.fillRect(x, 3, 3, 34);
-        g.fillStyle = '#333b39';
+        g.fillStyle = '#363f3d';
         g.fillRect(x + 3, 3, 1, 34);
       }
-      // Rust along bottom skirt
-      g.fillStyle = '#633c26';
+      g.fillStyle = '#694029';
       g.fillRect(0, 33, 64, 7);
-      // Faded stencil stripe & number
-      g.fillStyle = '#a37e37';
+      g.fillStyle = '#ad863b';
       g.fillRect(0, 26, 64, 4);
-      g.fillStyle = '#d4ccb8';
+      g.fillStyle = '#dcd4c0';
       g.font = 'bold 9px monospace';
       g.fillText('SEC-09', 14, 18);
-      addGrit(g, 64, 40, 1010, 0.26, 8);
+      addGrit(g, 64, 40, 1010, 0.24, 7);
     });
 
-    // 12. Weathered SYNTH-COLA Vending Machine (toned down & grimy, Probably Stolen vibe!)
-    this.tex.vending = makePixelTex(48, 80, (g) => {
-      g.fillStyle = '#66282e';
-      g.fillRect(0, 0, 48, 80);
-      g.fillStyle = '#7d333b';
-      g.fillRect(2, 2, 44, 76);
-      g.fillStyle = '#181e21';
-      g.fillRect(4, 4, 40, 12);
-      g.fillStyle = '#d49a45';
-      g.font = 'bold 9px monospace';
-      g.textAlign = 'center';
-      g.fillText('SYNTH', 24, 13);
-      g.fillStyle = '#18282b';
-      g.fillRect(5, 19, 26, 36);
-      const cols = ['#56a887', '#c78c3c', '#a8424b', '#4d8ca3'];
-      for (let r = 0; r < 4; r++) {
-        g.fillStyle = '#253136';
-        g.fillRect(6, 26 + r * 8, 24, 1);
-        for (let c = 0; c < 4; c++) {
-          g.fillStyle = cols[(r + c) % cols.length];
-          g.fillRect(7 + c * 6, 21 + r * 8, 4, 5);
-        }
-      }
-      g.fillStyle = '#252c30';
-      g.fillRect(34, 21, 10, 28);
-      g.fillStyle = '#56b58f';
-      g.fillRect(36, 24, 6, 3);
-      g.fillStyle = '#121618';
-      g.fillRect(6, 60, 36, 13);
-      addGrit(g, 48, 80, 1111, 0.24, 7);
-    });
-
-    // 13. Torn Grungy Wall Posters
-    this.tex.poster1 = makePixelTex(48, 64, (g) => {
-      g.fillStyle = '#b5a482';
-      g.fillRect(0, 0, 48, 64);
-      g.fillStyle = '#222a2e';
-      g.fillRect(3, 3, 42, 58);
-      g.fillStyle = '#8c353d';
-      g.fillRect(3, 3, 42, 13);
-      g.fillStyle = '#e0d3b6';
-      g.font = 'bold 8px monospace';
-      g.textAlign = 'center';
-      g.fillText('SECTOR 09', 24, 12);
-      g.fillStyle = '#b88537';
-      g.fillRect(14, 22, 20, 18);
-      g.fillStyle = '#1b2024';
-      g.fillRect(17, 27, 5, 4);
-      g.fillRect(26, 27, 5, 4);
-      g.fillStyle = '#d4c7a9';
-      g.font = 'bold 6px monospace';
-      g.fillText('NO REFUNDS', 24, 52);
-      g.fillStyle = '#9c8860';
-      g.fillRect(0, 0, 9, 4); g.fillRect(39, 0, 9, 4);
-      addGrit(g, 48, 64, 1212, 0.24, 5);
-    });
-
-    this.tex.poster2 = makePixelTex(48, 48, (g) => {
-      g.fillStyle = '#243030';
-      g.fillRect(0, 0, 48, 48);
-      g.strokeStyle = '#598f79';
-      g.lineWidth = 2;
-      g.strokeRect(2, 2, 44, 44);
-      g.fillStyle = '#c79340';
-      g.font = 'bold 7px monospace';
-      g.textAlign = 'center';
-      g.fillText('PROBABLY', 24, 15);
-      g.fillStyle = '#7bc2a4';
-      g.fillText('LEGAL™', 24, 25);
-      g.fillStyle = '#8a3940';
-      g.fillRect(8, 31, 32, 9);
-      g.fillStyle = '#e6dcc5';
-      g.font = 'bold 6px monospace';
-      g.fillText('DOCKS 1-3', 24, 38);
-      addGrit(g, 48, 48, 1313, 0.24, 5);
-    });
-
-    // 14. Painted Industrial "TRUCK DOCKS" Signboard (matte painted steel, not neon!)
-    this.tex.signDock = makePixelTex(128, 40, (g) => {
-      g.fillStyle = '#22282b';
-      g.fillRect(0, 0, 128, 40);
-      g.strokeStyle = '#8c6928';
+    // 11. Distant Cyberpunk City Billboards (hazy weathered megacity ads!)
+    this.tex.citySign1 = makePixelTex(96, 40, (g) => {
+      g.fillStyle = '#1b262c';
+      g.fillRect(0, 0, 96, 40);
+      g.strokeStyle = '#c48f3e';
       g.lineWidth = 3;
-      g.strokeRect(2, 2, 124, 36);
-      g.fillStyle = '#d9b56c';
+      g.strokeRect(2, 2, 92, 36);
+      g.fillStyle = '#d9a44c';
       g.font = 'bold 14px monospace';
       g.textAlign = 'center';
-      g.fillText('TRUCK DOCKS', 64, 20);
-      g.fillStyle = '#83a399';
-      g.font = 'bold 9px monospace';
-      g.fillText('BAY 01 · 02 · 03', 64, 33);
-      addGrit(g, 128, 40, 1414, 0.22, 6);
+      g.fillText('SECTOR-09', 48, 22);
+      g.fillStyle = '#62a88c';
+      g.font = 'bold 8px monospace';
+      g.fillText('LOWER LEVELS', 48, 34);
+      addGrit(g, 96, 40, 1301, 0.18, 4);
     });
 
-    // 15. Cast-Iron Lever Housing Faceplate (gritty dark metal + brass bolts)
-    this.tex.leverPlate = makePixelTex(112, 44, (g) => {
-      g.fillStyle = '#23282b';
-      g.fillRect(0, 0, 112, 44);
-      g.strokeStyle = '#5c666b';
-      g.lineWidth = 2;
-      g.strokeRect(2, 2, 108, 40);
-      // Faded hazard accents only on thin left/right edges
-      g.fillStyle = '#99722a';
-      g.fillRect(4, 4, 8, 36);
-      g.fillRect(100, 4, 8, 36);
-      g.fillStyle = '#1b1e20';
-      for (let y = 4; y < 40; y += 8) {
-        g.fillRect(4, y, 8, 4);
-        g.fillRect(100, y + 4, 8, 4);
-      }
-      g.fillStyle = '#d6b26f';
+    this.tex.citySign2 = makePixelTex(64, 72, (g) => {
+      g.fillStyle = '#261a1e';
+      g.fillRect(0, 0, 64, 72);
+      g.strokeStyle = '#9e3e47';
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, 60, 68);
+      g.fillStyle = '#cf5761';
+      g.font = 'bold 12px monospace';
+      g.textAlign = 'center';
+      g.fillText('SYNTH', 32, 24);
+      g.fillStyle = '#d4a14c';
+      g.fillText('COLA', 32, 42);
+      g.fillStyle = '#75b59a';
+      g.font = 'bold 8px monospace';
+      g.fillText('₡2.50', 32, 60);
+      addGrit(g, 64, 72, 1302, 0.18, 4);
+    });
+
+    // 12. Painted "TRUCK DOCKS" Hangar Sign
+    this.tex.signDock = makePixelTex(128, 36, (g) => {
+      g.fillStyle = '#22282b';
+      g.fillRect(0, 0, 128, 36);
+      g.strokeStyle = '#8f6b29';
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, 124, 32);
+      g.fillStyle = '#d9b56c';
+      g.font = 'bold 13px monospace';
+      g.textAlign = 'center';
+      g.fillText('TRUCK DOCKS', 64, 18);
+      g.fillStyle = '#85a69b';
+      g.font = 'bold 8px monospace';
+      g.fillText('BAY 01 · 02 · 03', 64, 30);
+      addGrit(g, 128, 36, 1414, 0.20, 5);
+    });
+
+    // 13. Tactile 3D Control Panel Keycap Labels ("BUILD", "TECH", "REBOOT") & Lever Plate
+    const makeKeycap = (label, bg, fg, border) => makePixelTex(64, 36, (g) => {
+      g.fillStyle = bg;
+      g.fillRect(0, 0, 64, 36);
+      g.strokeStyle = border;
+      g.lineWidth = 3;
+      g.strokeRect(2, 2, 60, 32);
+      g.fillStyle = fg;
+      g.font = 'bold 13px monospace';
+      g.textAlign = 'center';
+      g.fillText(label, 32, 23);
+      addGrit(g, 64, 36, label.charCodeAt(0) * 17, 0.14, 2);
+    });
+    this.tex.btnBuild  = makeKeycap('BUILD',  '#473519', '#f0ca78', '#c4903b');
+    this.tex.btnTech   = makeKeycap('TECH',   '#19382d', '#82e0b9', '#4fa883');
+    this.tex.btnReboot = makeKeycap('REBOOT', '#421d21', '#f0959c', '#b5454e');
+
+    this.tex.blockHeader = makePixelTex(128, 24, (g) => {
+      g.fillStyle = '#1b2124';
+      g.fillRect(0, 0, 128, 24);
+      g.fillStyle = '#9c7838';
+      g.fillRect(0, 21, 128, 3);
+      g.fillStyle = '#cfd6d2';
       g.font = 'bold 11px monospace';
       g.textAlign = 'center';
-      g.fillText('OVERCLOCK', 56, 20);
-      g.fillStyle = '#88999e';
-      g.font = 'bold 8px monospace';
-      g.fillText('PULL & HOLD', 56, 33);
-      addGrit(g, 112, 44, 1515, 0.22, 4);
+      g.fillText('UPGRADE CONTROLS', 64, 15);
+      addGrit(g, 128, 24, 1510, 0.14, 2);
     });
 
-    // 16. Live Phosphor-Green CRT Monitor Screen (subtle realistic scanline glow)
+    this.tex.leverLabel = makePixelTex(96, 28, (g) => {
+      g.fillStyle = '#1d2226';
+      g.fillRect(0, 0, 96, 28);
+      g.fillStyle = '#a37b30';
+      g.fillRect(2, 2, 7, 24);
+      g.fillRect(87, 2, 7, 24);
+      g.fillStyle = '#dfc07c';
+      g.font = 'bold 10px monospace';
+      g.textAlign = 'center';
+      g.fillText('OVERCLOCK', 48, 17);
+      addGrit(g, 96, 28, 1515, 0.16, 2);
+    });
+
+    // 14. Live Phosphor-Green CRT Monitor Screen embedded inside the Control Panel!
     this.crtCanvas = document.createElement('canvas');
     this.crtCanvas.width = 96;
-    this.crtCanvas.height = 64;
+    this.crtCanvas.height = 56;
     this.crtCtx = this.crtCanvas.getContext('2d');
     this.crtCtx.imageSmoothingEnabled = false;
     this.tex.crtScreen = new THREE.CanvasTexture(this.crtCanvas);
@@ -565,12 +503,13 @@ class DioramaRenderer {
 
   initThree() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x111619);
-    this.scene.fog = new THREE.FogExp2(0x13191c, 0.028);
+    this.scene.background = new THREE.Color(0x12181d);
+    this.scene.fog = new THREE.FogExp2(0x141b20, 0.022);
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 80);
-    this.camera.position.set(0, 4.35, 10.6);
-    this.camera.lookAt(0, 1.85, 0);
+    // ---- ELEVATED CONTROL TOWER CAMERA (Looking DOWN at the whole factory floor!) ----
+    this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 90);
+    this.camera.position.set(0, 6.45, 9.2);
+    this.camera.lookAt(0, 1.35, -0.8);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -578,307 +517,256 @@ class DioramaRenderer {
       powerPreference: 'high-performance'
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-    // Real grounded shadows eliminate the "floating glowy polygon" look!
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
 
-    // ---- GRITTY, MOODY, SHADOWED "PROBABLY STOLEN" WORKSHOP LIGHTING ----
-    // Soft overcast cool-warm bounce (matte & readable on mobile, ZERO neon blowout!)
-    this.scene.add(new THREE.HemisphereLight(0xc9b698, 0x263138, 1.25));
-    this.scene.add(new THREE.AmbientLight(0x69767d, 0.78));
+    // ---- GRITTY, SHADOWED INDUSTRIAL LIGHTING ----
+    this.scene.add(new THREE.HemisphereLight(0xcab798, 0x243038, 1.22));
+    this.scene.add(new THREE.AmbientLight(0x6b7982, 0.78));
 
-    // Main Warm Overhead Tungsten Shop Key Light WITH real 3D shadows!
-    const keyLight = new THREE.DirectionalLight(0xe6be84, 1.95);
-    keyLight.position.set(-2.5, 9.5, 5.5);
+    // Main Warm Overhead Hangar Key Light WITH crisp 3D shadows on the factory floor!
+    const keyLight = new THREE.DirectionalLight(0xe8c288, 1.95);
+    keyLight.position.set(-3.5, 11.5, 5.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 1024;
     keyLight.shadow.mapSize.height = 1024;
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 24;
-    keyLight.shadow.camera.left = -6.5;
-    keyLight.shadow.camera.right = 6.5;
-    keyLight.shadow.camera.top = 6.5;
-    keyLight.shadow.camera.bottom = -6.5;
+    keyLight.shadow.camera.far = 28;
+    keyLight.shadow.camera.left = -7.5;
+    keyLight.shadow.camera.right = 7.5;
+    keyLight.shadow.camera.top = 7.5;
+    keyLight.shadow.camera.bottom = -7.5;
     keyLight.shadow.bias = -0.0006;
     this.scene.add(keyLight);
 
-    // Subtle rainy blue-grey dust light coming through the blast window
-    const windowRim = new THREE.DirectionalLight(0x7a96a6, 0.85);
-    windowRim.position.set(3.5, 5.5, -6);
-    this.scene.add(windowRim);
+    // Cool rainy megacity skylight pouring in through the giant far hangar windows
+    const cityRim = new THREE.DirectionalLight(0x7394a8, 0.92);
+    cityRim.position.set(2.5, 7.5, -10);
+    this.scene.add(cityRim);
 
-    // Focused warm tungsten desk work-lamp over the 3D Cast-Iron Lever & Workbench
-    this.deskLight = new THREE.PointLight(0xdda458, 3.2, 9.5, 1.35);
-    this.deskLight.position.set(0.25, 3.1, 6.3);
-    this.scene.add(this.deskLight);
+    // Warm control-tower booth desk lamp illuminating the big Lever & Upgrade Block!
+    this.towerLamp = new THREE.PointLight(0xe3ae62, 3.0, 6.5, 1.3);
+    this.towerLamp.position.set(0, 5.55, 7.35);
+    this.scene.add(this.towerLamp);
 
-    // Overhead shop lamp (subtly warms deeper amber-orange during Overclock!)
-    this.overclockLight = new THREE.PointLight(0xd99b4e, 2.4, 12, 1.35);
-    this.overclockLight.position.set(-0.6, 4.1, 0.4);
+    // Factory floor sodium work-lamp (warms deeper amber when pulling the Overclock lever)
+    this.overclockLight = new THREE.PointLight(0xd99e4e, 3.0, 15, 1.25);
+    this.overclockLight.position.set(-0.8, 4.6, -1.0);
     this.scene.add(this.overclockLight);
 
-    // Warm tungsten dock canopy floodlight illuminating Truck Bays 1–3 cleanly
-    this.dockLight = new THREE.PointLight(0xdcb880, 3.6, 10, 1.25);
-    this.dockLight.position.set(1.75, 2.35, 0.25);
+    // Truck Docks warm floodlight so all 3 bays & box-trucks read crisply from above
+    this.dockLight = new THREE.PointLight(0xdcb982, 3.6, 12, 1.25);
+    this.dockLight.position.set(1.85, 3.8, -1.0);
     this.scene.add(this.dockLight);
   }
 
-  buildWorkshopShell() {
-    // Left Workshop Concrete/Grated Floor (x < +0.85)
+  // ---- FACTORY WAREHOUSE FLOOR & FAR HANGAR WINDOWS ----
+  buildWarehouseFloorAndWalls() {
+    // Main gritty warehouse concrete/grate floor (left & center)
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(11.5, 16),
+      new THREE.PlaneGeometry(13, 15),
       new THREE.MeshStandardMaterial({ map: this.tex.floor, roughness: 0.88, metalness: 0.14 })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(-4.9, 0, 1.8);
+    floor.position.set(-5.6, 0, -0.5);
     floor.receiveShadow = true;
     this.scene.add(floor);
 
-    // Right Outdoor/Open Wet Asphalt Truck Freight Yard (x >= +0.85)
+    // Wet Asphalt Freight Yard Tarmac (right side for all 3 Truck Docks!)
     const tarmac = new THREE.Mesh(
-      new THREE.PlaneGeometry(12, 16),
+      new THREE.PlaneGeometry(14, 15),
       new THREE.MeshStandardMaterial({ map: this.tex.asphalt, roughness: 0.78, metalness: 0.12 })
     );
     tarmac.rotation.x = -Math.PI / 2;
-    tarmac.position.set(6.85, 0.005, 1.8);
+    tarmac.position.set(7.9, 0.005, -0.5);
     tarmac.receiveShadow = true;
     this.scene.add(tarmac);
 
-    // Lower back bulkhead wall (workshop side)
+    // Far Back Hangar Wall (low bulkhead base + HUGE panoramic industrial factory windows to the cyberpunk city!)
     const wallMat = new THREE.MeshStandardMaterial({ map: this.tex.wall, roughness: 0.88, metalness: 0.14 });
-    const lowerWall = new THREE.Mesh(new THREE.BoxGeometry(10.5, 2.45, 0.35), wallMat);
-    lowerWall.position.set(-4.35, 1.225, -2.55);
-    lowerWall.receiveShadow = true;
-    this.scene.add(lowerWall);
+    const backLow = new THREE.Mesh(new THREE.BoxGeometry(20, 1.8, 0.45), wallMat);
+    backLow.position.set(0, 0.9, -5.2);
+    backLow.receiveShadow = true;
+    this.scene.add(backLow);
 
-    // Structural riveted steel pillars
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x313a3d, roughness: 0.8, metalness: 0.22 });
-    for (const px of [-4.6, -2.65, 0.88, 3.65]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.38, 6.6, 0.50), pillarMat);
-      p.position.set(px, 3.3, -2.42);
-      p.castShadow = true;
-      p.receiveShadow = true;
-      this.scene.add(p);
+    // Tall steel hangar window mullions framing the panoramic view of the cyberpunk city!
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x2d3538, roughness: 0.78, metalness: 0.28 });
+    for (const wx of [-6.4, -4.0, -1.6, 0.8, 3.2, 5.6]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.30, 8.6, 0.48), steelMat);
+      col.position.set(wx, 4.3, -5.15);
+      col.castShadow = true;
+      this.scene.add(col);
+    }
+    // Horizontal steel hangar window transoms
+    for (const wy of [1.85, 4.35, 6.85]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(20, 0.22, 0.44), steelMat);
+      bar.position.set(0, wy, -5.15);
+      this.scene.add(bar);
     }
 
-    const header = new THREE.Mesh(new THREE.BoxGeometry(16, 1.1, 0.60), pillarMat);
-    header.position.set(0, 5.75, -2.35);
-    this.scene.add(header);
-
-    const sill = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 0.20, 0.48),
-      new THREE.MeshStandardMaterial({ map: this.tex.hazard, roughness: 0.82, metalness: 0.1 })
-    );
-    sill.position.set(-2.7, 2.46, -2.36);
-    this.scene.add(sill);
-
-    // Upper Grated Catwalk Mezzanine (for Tier 5–8 Machines)
-    const mezzMat = new THREE.MeshStandardMaterial({ map: this.tex.floor, roughness: 0.85, metalness: 0.18 });
-    const mezzDeck = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 1.40), mezzMat);
-    mezzDeck.position.set(-0.95, 2.25, -1.65);
-    mezzDeck.castShadow = true;
-    mezzDeck.receiveShadow = true;
-    this.scene.add(mezzDeck);
-
-    const strutMat = new THREE.MeshStandardMaterial({ color: 0x3a4448, roughness: 0.78, metalness: 0.25 });
-    for (const sx of [-2.4, 0.5]) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.25, 0.14), strutMat);
-      st.position.set(sx, 1.125, -1.0);
-      st.castShadow = true;
-      this.scene.add(st);
-    }
-    // Worn muted ochre safety railing
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x9c762e, roughness: 0.75, metalness: 0.18 });
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.055, 0.055), railMat);
-    topRail.position.set(-0.95, 2.70, -0.98);
-    this.scene.add(topRail);
-    for (let rx = -2.45; rx <= 0.55; rx += 0.75) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.05), railMat);
-      post.position.set(rx, 2.48, -0.98);
-      this.scene.add(post);
-    }
-
-    // Hanging Industrial Caged Tungsten Lamps (warm realistic filaments, NOT blinding orbs)
+    // Hanging industrial hangar ceiling floodlamps over the 3 conveyor lanes
     this.lampBulbs = [];
     const cordMat = new THREE.MeshBasicMaterial({ color: 0x161a1c });
-    const shadeMat = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: 0.75, metalness: 0.3 });
-    for (const lx of [-1.65, -0.15, 1.65]) {
-      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.2, 6), cordMat);
-      cord.position.set(lx, 5.2, 0.15);
-      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.30, 0.20, 8), shadeMat);
-      shade.position.set(lx, 4.55, 0.15);
+    const shadeMat = new THREE.MeshStandardMaterial({ color: 0x2d363a, roughness: 0.75, metalness: 0.3 });
+    for (const [lx, lz] of [[-1.5, -0.4], [0.2, -2.2], [1.9, -1.2]]) {
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), cordMat);
+      cord.position.set(lx, 6.3, lz);
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.24, 8), shadeMat);
+      shade.position.set(lx, 5.15, lz);
       const bulbMat = new THREE.MeshStandardMaterial({
         color: 0xe8c488, emissive: 0xc98b36, emissiveIntensity: 1.15
       });
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), bulbMat);
-      bulb.position.set(lx, 4.46, 0.15);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), bulbMat);
+      bulb.position.set(lx, 5.04, lz);
       this.scene.add(cord, shade, bulb);
       this.lampBulbs.push(bulbMat);
     }
 
-    // Dangling Insulated Power Cables
-    const cableMat1 = new THREE.MeshStandardMaterial({ color: 0x181c1f, roughness: 0.9 });
-    const cableMat2 = new THREE.MeshStandardMaterial({ color: 0x6b3a24, roughness: 0.85 });
-    const curves = [
-      [new THREE.Vector3(-4.2, 5.1, -2.1), new THREE.Vector3(-2.6, 4.35, -2.0), new THREE.Vector3(-1.2, 5.0, -2.1)],
-      [new THREE.Vector3(-1.0, 5.2, -2.1), new THREE.Vector3(0.6, 4.5, -2.0), new THREE.Vector3(2.4, 5.1, -2.1)],
-      [new THREE.Vector3(-2.6, 2.35, -2.2), new THREE.Vector3(-1.3, 1.95, -2.15), new THREE.Vector3(0.1, 2.35, -2.2)]
-    ];
-    curves.forEach((pts, i) => {
-      const curve = new THREE.QuadraticBezierCurve3(pts[0], pts[1], pts[2]);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.032, 6, false), i === 2 ? cableMat2 : cableMat1);
-      this.scene.add(tube);
-    });
+    // Exposed overhead factory gantry pipe running across the back wall
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0x7a4a32, roughness: 0.62, metalness: 0.42 });
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 16, 8), copperMat);
+    pipe.rotation.z = Math.PI / 2;
+    pipe.position.set(0, 2.15, -4.85);
+    this.scene.add(pipe);
   }
 
-  buildSkylineWindow() {
-    // Moody smoky Lower-Levels industrial chasm outside the blast window
-    const towerPalette = [0x171e22, 0x1c2429, 0x20282c, 0x192024];
-    const dimLights = [0xb3823e, 0x4b8778, 0x8f4646, 0x5c7c8a];
+  // ---- RAINY GRITTY CYBERPUNK MEGACITY OUTSIDE THE HANGAR WINDOWS ----
+  buildCyberpunkCitySkyline() {
+    const towerPalette = [0x171f24, 0x1c252b, 0x212a30, 0x192126];
+    const winColors = [0xc49143, 0x528f7e, 0x994a4f, 0x5d8294];
+    this.roofBeacons = [];
 
-    for (let i = 0; i < 16; i++) {
-      const bx = -8.5 + i * 1.15 + (i % 2) * 0.2;
-      const bw = 0.72 + (i % 3) * 0.34;
-      const bh = 3.8 + ((i * 19) % 7) * 0.78;
-      const bz = -6.8 - (i % 4) * 2.4;
+    for (let i = 0; i < 24; i++) {
+      const bx = -13 + i * 1.18 + (i % 2) * 0.25;
+      const bw = 0.85 + (i % 3) * 0.45;
+      const bh = 6.5 + ((i * 23) % 9) * 1.25;
+      const bz = -9.5 - (i % 4) * 3.2;
 
       const b = new THREE.Mesh(
-        new THREE.BoxGeometry(bw, bh, bw * 0.8),
+        new THREE.BoxGeometry(bw, bh, bw * 0.85),
         new THREE.MeshStandardMaterial({ color: towerPalette[i % towerPalette.length], roughness: 0.92 })
       );
-      b.position.set(bx, 1.2 + bh * 0.5, bz);
+      b.position.set(bx, bh * 0.5 - 0.5, bz);
       this.scene.add(b);
 
-      // Subtle dim apartment lights (NOT blinding neon!)
-      const wMat = new THREE.MeshBasicMaterial({ color: dimLights[i % dimLights.length] });
-      for (let r = 0; r < 3; r++) {
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.55, 0.065, 0.04), wMat);
-        strip.position.set(bx, 2.7 + r * 0.78 + (i % 2) * 0.25, bz + bw * 0.42);
+      // Subtle gritty apartment & factory window rows
+      const wMat = new THREE.MeshBasicMaterial({ color: winColors[i % winColors.length] });
+      for (let r = 0; r < 5; r++) {
+        if ((i + r) % 3 === 0) continue;
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.60, 0.11, 0.05), wMat);
+        strip.position.set(bx, 2.6 + r * 1.15 + (i % 2) * 0.3, bz + bw * 0.44);
         this.scene.add(strip);
+      }
+
+      // Red aviation warning beacons on tallest megatowers
+      if (i % 4 === 1) {
+        const bMat = new THREE.MeshBasicMaterial({ color: 0xc93a3e });
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.2, 6), new THREE.MeshBasicMaterial({ color: 0x262e33 }));
+        spire.position.set(bx, bh + 0.1, bz);
+        const dot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), bMat);
+        dot.position.set(bx, bh + 0.72, bz);
+        this.scene.add(spire, dot);
+        this.roofBeacons.push({ mat: bMat, phase: i * 1.3 });
       }
     }
 
-    // Distant slow sky-barges
+    // Weathered cyberpunk megacity billboards framed cleanly in the middle of the hangar windows!
+    const sign1 = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.0, 1.25),
+      new THREE.MeshBasicMaterial({ map: this.tex.citySign1 })
+    );
+    sign1.position.set(-2.1, 4.45, -9.2);
+    this.scene.add(sign1);
+
+    const sign2 = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.65, 1.85),
+      new THREE.MeshBasicMaterial({ map: this.tex.citySign2 })
+    );
+    sign2.position.set(1.85, 4.35, -9.8);
+    this.scene.add(sign2);
+
+    // Drifting cyberpunk sky-barges & traffic lanes outside the windows
     this.skyCars = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       const dir = i % 2 === 0 ? 1 : -1;
       const car = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.075, 0.10),
-        new THREE.MeshBasicMaterial({ color: dir > 0 ? 0xc99242 : 0x5f9c8c })
+        new THREE.BoxGeometry(0.55, 0.10, 0.14),
+        new THREE.MeshBasicMaterial({ color: dir > 0 ? 0xd49b46 : 0x62a390 })
       );
-      car.position.set(-7 + i * 3.1, 3.2 + (i % 3) * 0.70, -5.0 - (i % 2) * 1.6);
+      car.position.set(-10 + i * 2.9, 3.6 + (i % 4) * 1.15, -7.2 - (i % 3) * 1.8);
       this.scene.add(car);
-      this.skyCars.push({ mesh: car, dir, speed: 1.0 + (i % 3) * 0.45 });
+      this.skyCars.push({ mesh: car, dir, speed: 1.2 + (i % 3) * 0.55 });
     }
 
-    // Gritty atmospheric rain streaks
-    const rainCount = 90;
+    // Rain streaks drifting outside the hangar windows
+    const rainCount = 120;
     const rainPos = new Float32Array(rainCount * 3);
     for (let i = 0; i < rainCount; i++) {
-      rainPos[i * 3] = (Math.random() - 0.5) * 13;
-      rainPos[i * 3 + 1] = 2.4 + Math.random() * 4.2;
-      rainPos[i * 3 + 2] = -3.2 - Math.random() * 3.5;
+      rainPos[i * 3] = (Math.random() - 0.5) * 18;
+      rainPos[i * 3 + 1] = 2.0 + Math.random() * 8.0;
+      rainPos[i * 3 + 2] = -5.8 - Math.random() * 6.0;
     }
     const rainGeo = new THREE.BufferGeometry();
     rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
     this.rainPoints = new THREE.Points(
       rainGeo,
-      new THREE.PointsMaterial({ color: 0x7c989e, size: 0.075, transparent: true, opacity: 0.42 })
+      new THREE.PointsMaterial({ color: 0x829ea6, size: 0.085, transparent: true, opacity: 0.45 })
     );
     this.scene.add(this.rainPoints);
   }
 
-  buildBackWallProps() {
-    // Grimy SYNTH-COLA Vending Machine on far left wall
-    const vendSide = new THREE.MeshStandardMaterial({ color: 0x542228, roughness: 0.82, metalness: 0.18 });
-    const vendFront = new THREE.MeshStandardMaterial({ map: this.tex.vending, roughness: 0.72, metalness: 0.12 });
-    const vend = new THREE.Mesh(
-      new THREE.BoxGeometry(0.82, 1.58, 0.58),
-      [vendSide, vendSide, vendSide, vendSide, vendFront, vendSide]
-    );
-    vend.position.set(-2.62, 0.79, -1.95);
-    vend.castShadow = true;
-    vend.receiveShadow = true;
-    this.scene.add(vend);
-
-    // Torn wall posters
-    const p1 = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.64, 0.86),
-      new THREE.MeshStandardMaterial({ map: this.tex.poster1, roughness: 0.92 })
-    );
-    p1.position.set(-2.65, 3.35, -2.14);
-    p1.rotation.z = 0.04;
-    this.scene.add(p1);
-
-    const p2 = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.66, 0.66),
-      new THREE.MeshStandardMaterial({ map: this.tex.poster2, roughness: 0.92 })
-    );
-    p2.position.set(0.88, 3.45, -2.14);
-    p2.rotation.z = -0.05;
-    this.scene.add(p2);
-
-    // Rusted Breaker Box with tiny realistic blinking LED
-    const breaker = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.62, 0.20),
-      new THREE.MeshStandardMaterial({ color: 0x394347, roughness: 0.82, metalness: 0.22 })
-    );
-    breaker.position.set(0.88, 2.05, -2.18);
-    breaker.castShadow = true;
-    this.scene.add(breaker);
-    this.breakerLedMat = new THREE.MeshBasicMaterial({ color: 0x4cb888 });
-    const bLed = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.04), this.breakerLedMat);
-    bLed.position.set(1.0, 2.22, -2.07);
-    this.scene.add(bLed);
-  }
-
-  buildConveyor() {
-    this.conveyorGroup = new THREE.Group();
-    this.conveyorGroup.position.set(-0.88, 0, 0.52);
-
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x353e42, roughness: 0.82, metalness: 0.24 });
-    for (const lx of [-1.35, -0.45, 0.45, 1.35]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.88, 0.98), legMat);
-      leg.position.set(lx, 0.44, 0);
-      leg.castShadow = true;
-      leg.receiveShadow = true;
-      this.conveyorGroup.add(leg);
-    }
-
-    // Matte weathered steel side rails (subtle paint trim upgrades by tier — no blinding glow!)
-    this.railMat = new THREE.MeshStandardMaterial({
-      color: 0x455054, roughness: 0.72, metalness: 0.28
-    });
-    for (const rz of [-0.46, 0.46]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.20, 0.10), this.railMat);
-      rail.position.set(0, 0.92, rz);
-      rail.castShadow = true;
-      rail.receiveShadow = true;
-      this.conveyorGroup.add(rail);
-    }
-
-    const belt = new THREE.Mesh(
-      new THREE.BoxGeometry(3.0, 0.10, 0.84),
-      new THREE.MeshStandardMaterial({ map: this.tex.belt, roughness: 0.88, metalness: 0.08 })
-    );
-    belt.position.set(0, 0.92, 0);
-    belt.receiveShadow = true;
-    this.conveyorGroup.add(belt);
-
+  // ---- 3 PARALLEL CONVEYOR LINES RUNNING DIRECTLY INTO THE 3 TRUCK DOCKS! ----
+  buildParallelConveyors() {
+    this.laneZs = [0.60, -1.20, -3.00]; // Lane 0 (front), Lane 1 (mid), Lane 2 (back)
     this.rollers = [];
-    const rollerGeo = new THREE.CylinderGeometry(0.085, 0.085, 1.04, 8);
+    this.railMat = new THREE.MeshStandardMaterial({ color: 0x455054, roughness: 0.72, metalness: 0.28 });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x333c40, roughness: 0.84, metalness: 0.24 });
+    const beltMat = new THREE.MeshStandardMaterial({ map: this.tex.belt, roughness: 0.88, metalness: 0.08 });
+    const rollerGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.92, 8);
     rollerGeo.rotateX(Math.PI / 2);
     const rollerMat = new THREE.MeshStandardMaterial({ color: 0x5c686e, roughness: 0.65, metalness: 0.35 });
-    for (let i = 0; i < 7; i++) {
-      const r = new THREE.Mesh(rollerGeo, rollerMat);
-      r.position.set(-1.3 + i * 0.43, 0.82, 0);
-      this.conveyorGroup.add(r);
-      this.rollers.push(r);
-    }
 
-    // Gritty matte cargo geometries & textures (ZERO glowing plastic blocks!)
+    this.laneZs.forEach((lz) => {
+      const g = new THREE.Group();
+      g.position.set(-1.05, 0, lz);
+
+      // Steel legs
+      for (const lx of [-1.65, -0.55, 0.55, 1.65]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.62, 0.86), legMat);
+        leg.position.set(lx, 0.31, 0);
+        leg.castShadow = true;
+        leg.receiveShadow = true;
+        g.add(leg);
+      }
+
+      // Side rails
+      for (const rz of [-0.40, 0.40]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.16, 0.09), this.railMat);
+        rail.position.set(0, 0.66, rz);
+        rail.castShadow = true;
+        g.add(rail);
+      }
+
+      // Scrolling dark rubber conveyor belt
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(3.58, 0.09, 0.72), beltMat);
+      belt.position.set(0, 0.66, 0);
+      belt.receiveShadow = true;
+      g.add(belt);
+
+      // Spinning rollers
+      for (let i = 0; i < 8; i++) {
+        const r = new THREE.Mesh(rollerGeo, rollerMat);
+        r.position.set(-1.60 + i * 0.46, 0.58, 0);
+        g.add(r);
+        this.rollers.push(r);
+      }
+
+      this.scene.add(g);
+    });
+
+    // Gritty matte 3D cargo meshes & materials (zero neon glow!)
     this.itemGeos = {
       scrap_bot: new THREE.BoxGeometry(0.26, 0.18, 0.24),
       wafer_etcher: new THREE.BoxGeometry(0.28, 0.10, 0.26),
@@ -889,7 +777,6 @@ class DioramaRenderer {
       quantum_forge: new THREE.BoxGeometry(0.26, 0.24, 0.26),
       singularity_core: new THREE.BoxGeometry(0.28, 0.26, 0.28)
     };
-
     this.itemMats = {
       scrap_bot: new THREE.MeshStandardMaterial({ map: this.tex.scrapItem, roughness: 0.85, metalness: 0.22 }),
       wafer_etcher: new THREE.MeshStandardMaterial({ map: this.tex.pcbItem, roughness: 0.72, metalness: 0.18 }),
@@ -900,34 +787,38 @@ class DioramaRenderer {
       quantum_forge: new THREE.MeshStandardMaterial({ map: this.tex.crate, color: 0xc2b08a, roughness: 0.78, metalness: 0.2 }),
       singularity_core: new THREE.MeshStandardMaterial({ map: this.tex.crate, color: 0xd4b26a, roughness: 0.72, metalness: 0.28 })
     };
-
-    this.scene.add(this.conveyorGroup);
   }
 
+  // ---- ALL 8 GRITTY 3D MACHINES DISTRIBUTED CLEANLY ALONG THE 3 CONVEYOR LANES ----
   buildMachineBays() {
-    // Gritty industrial muted paint schemes per machine tier (matte steel + rusted enamel!)
     const specs = [
-      { id: 'scrap_bot',     x: -2.02, y: 0,    z: -0.52, col: 0x4c6e5f, accent: 0xc48b3b, kind: 'welder',  label: 'SCRAP BOT' },
-      { id: 'wafer_etcher',  x: -1.24, y: 0,    z: -0.52, col: 0x455f6e, accent: 0x54a886, kind: 'laser',   label: 'WAFER ETCH' },
-      { id: 'optic_spinner', x: -0.46, y: 0,    z: -0.52, col: 0x7a5c38, accent: 0xb56145, kind: 'spinner', label: 'OPTIC SPIN' },
-      { id: 'deck_stamper',  x:  0.30, y: 0,    z: -0.52, col: 0x6e4346, accent: 0xc99642, kind: 'press',   label: 'DECK STAMP' },
-      { id: 'synapse_loom',  x: -1.55, y: 2.34, z: -1.55, col: 0x594a66, accent: 0x5cb38c, kind: 'vat',     label: 'SYNAPSE' },
-      { id: 'quantum_forge', x: -0.25, y: 2.34, z: -1.55, col: 0x7d6a36, accent: 0x62a0b5, kind: 'reactor', label: 'QUANTUM', altIds: ['drone_foundry', 'singularity_core'] }
+      // Lane 0 (z = +0.60, machines tucked cleanly just behind belt at z = -0.15)
+      { id: 'scrap_bot',        lane: 0, x: -2.35, z: -0.15, col: 0x4c6e5f, accent: 0xc48b3b, kind: 'welder',  label: 'SCRAP BOT' },
+      { id: 'wafer_etcher',     lane: 0, x: -1.25, z: -0.15, col: 0x455f6e, accent: 0x54a886, kind: 'laser',   label: 'WAFER ETCH' },
+      { id: 'optic_spinner',    lane: 0, x: -0.15, z: -0.15, col: 0x7a5c38, accent: 0xb56145, kind: 'spinner', label: 'OPTIC SPIN' },
+      // Lane 1 (z = -1.20, machines at z = -1.95)
+      { id: 'deck_stamper',     lane: 1, x: -2.35, z: -1.95, col: 0x6e4346, accent: 0xc99642, kind: 'press',   label: 'DECK STAMP' },
+      { id: 'synapse_loom',     lane: 1, x: -1.25, z: -1.95, col: 0x594a66, accent: 0x5cb38c, kind: 'vat',     label: 'SYNAPSE' },
+      { id: 'drone_foundry',    lane: 1, x: -0.15, z: -1.95, col: 0x49616b, accent: 0xc48b3b, kind: 'welder',  label: 'DRONE BAY' },
+      // Lane 2 (z = -3.00, machines at z = -3.78)
+      { id: 'quantum_forge',    lane: 2, x: -1.85, z: -3.78, col: 0x7d6a36, accent: 0x62a0b5, kind: 'reactor', label: 'QUANTUM' },
+      { id: 'singularity_core', lane: 2, x: -0.45, z: -3.78, col: 0x6e3a4a, accent: 0xd4a14c, kind: 'reactor', label: 'SINGULARITY' }
     ];
 
     this.bays = [];
     this.bayHitboxes = [];
+    this.machineLaneMap = {};
 
     specs.forEach((sp, idx) => {
+      this.machineLaneMap[sp.id] = { lane: sp.lane, x: sp.x };
       const g = new THREE.Group();
-      g.position.set(sp.x, sp.y, sp.z);
+      g.position.set(sp.x, 0, sp.z);
 
-      // Gritty weathered bolted floor mounting pad
       const padBase = new THREE.Mesh(
-        new THREE.BoxGeometry(0.70, 0.12, 0.80),
+        new THREE.BoxGeometry(0.74, 0.10, 0.72),
         new THREE.MeshStandardMaterial({ map: this.tex.hazard, roughness: 0.86, metalness: 0.12 })
       );
-      padBase.position.y = 0.06;
+      padBase.position.y = 0.05;
       padBase.receiveShadow = true;
       g.add(padBase);
 
@@ -935,87 +826,73 @@ class DioramaRenderer {
       const bodyMat = new THREE.MeshStandardMaterial({
         map: this.tex.machinePanel, color: 0x9aa6ab, roughness: 0.80, metalness: 0.22
       });
-      const paintMat = new THREE.MeshStandardMaterial({
-        color: sp.col, roughness: 0.72, metalness: 0.25
-      });
-      const brassMat = new THREE.MeshStandardMaterial({
-        color: 0xb89044, roughness: 0.45, metalness: 0.48
-      });
-      const ledMat = new THREE.MeshStandardMaterial({
-        color: sp.accent, emissive: sp.accent, emissiveIntensity: 0.55, roughness: 0.4
-      });
+      const paintMat = new THREE.MeshStandardMaterial({ color: sp.col, roughness: 0.72, metalness: 0.25 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xb89044, roughness: 0.45, metalness: 0.48 });
+      const ledMat = new THREE.MeshStandardMaterial({ color: sp.accent, emissive: sp.accent, emissiveIntensity: 0.55 });
 
-      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.64), bodyMat);
-      chassis.position.y = 0.51;
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.72, 0.60), bodyMat);
+      chassis.position.y = 0.46;
       chassis.castShadow = true;
       chassis.receiveShadow = true;
       bodyGroup.add(chassis);
 
-      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.10, 0.70), paintMat);
-      roofTrim.position.y = 0.94;
+      const roofTrim = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.09, 0.66), paintMat);
+      roofTrim.position.y = 0.86;
       roofTrim.castShadow = true;
       bodyGroup.add(roofTrim);
-
-      // Tiny realistic status indicator diode on front of chassis
-      const diode = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.04), ledMat);
-      diode.position.set(0.20, 0.76, 0.33);
-      bodyGroup.add(diode);
 
       let animPart = null;
       let animPart2 = null;
 
       if (sp.kind === 'welder') {
         const arm = new THREE.Group();
-        arm.position.set(0, 0.98, 0.10);
-        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.12), paintMat);
-        mast.position.y = 0.20;
-        mast.castShadow = true;
-        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.36), brassMat);
-        tip.position.set(0, 0.38, 0.18);
-        const torch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), ledMat);
-        torch.position.set(0, 0.38, 0.38);
-        arm.add(mast, tip, torch);
+        arm.position.set(0, 0.90, 0.08);
+        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.38, 0.11), paintMat);
+        mast.position.y = 0.18;
+        const tip = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.34), brassMat);
+        tip.position.set(0, 0.34, 0.18);
+        arm.add(mast, tip);
         bodyGroup.add(arm);
         animPart = arm;
       } else if (sp.kind === 'laser') {
-        const gantry = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.11, 0.24), paintMat);
-        gantry.position.set(0, 1.32, 0.08);
-        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.42, 8), brassMat);
-        head.position.set(0, 1.08, 0.12);
+        const gantry = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.10, 0.22), paintMat);
+        gantry.position.set(0, 1.20, 0.08);
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.36, 8), brassMat);
+        head.position.set(0, 1.00, 0.10);
         bodyGroup.add(gantry, head);
         animPart = head;
       } else if (sp.kind === 'spinner') {
-        const spool = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 8, 12), brassMat);
-        spool.position.y = 1.26;
-        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.34, 8), paintMat);
+        const spool = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.065, 8, 12), brassMat);
+        spool.position.y = 1.15;
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 8), paintMat);
         core.rotation.x = Math.PI / 2;
-        core.position.y = 1.26;
+        core.position.y = 1.15;
         bodyGroup.add(spool, core);
         animPart = spool;
       } else if (sp.kind === 'press') {
-        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.52, 0.13), bodyMat);
-        frame.position.set(0, 1.26, -0.20);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.42), paintMat);
-        head.position.set(0, 1.38, 0.05);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.46, 0.12), bodyMat);
+        frame.position.set(0, 1.15, -0.18);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.20, 0.38), paintMat);
+        head.position.set(0, 1.24, 0.05);
         bodyGroup.add(frame, head);
         animPart = head;
       } else if (sp.kind === 'vat') {
         const tube = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.21, 0.21, 0.56, 10),
+          new THREE.CylinderGeometry(0.19, 0.19, 0.50, 10),
           new THREE.MeshStandardMaterial({ color: 0x5c7a6b, roughness: 0.35, metalness: 0.15, transparent: true, opacity: 0.85 })
         );
-        tube.position.y = 1.28;
-        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.09, 10), bodyMat);
-        cap.position.y = 1.58;
+        tube.position.y = 1.16;
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 10), bodyMat);
+        cap.position.y = 1.43;
         bodyGroup.add(tube, cap);
         animPart = tube;
       } else {
-        const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.05, 8, 16), brassMat);
-        r1.position.y = 1.34;
-        const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 14), paintMat);
-        r2.position.y = 1.34;
-        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), ledMat);
-        orb.position.y = 1.34;
+        const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.045, 8, 16), brassMat);
+        r1.position.y = 1.24;
+        const r2 = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.038, 8, 14), paintMat);
+        r2.position.y = 1.24;
+        const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), ledMat);
+        orb.position.y = 1.24;
         bodyGroup.add(r1, r2, orb);
         animPart = r1;
         animPart2 = r2;
@@ -1025,10 +902,10 @@ class DioramaRenderer {
       g.add(bodyGroup);
 
       const hitMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.74, 1.48, 0.82),
+        new THREE.BoxGeometry(0.76, 1.35, 0.78),
         new THREE.MeshBasicMaterial({ visible: false })
       );
-      hitMesh.position.y = 0.75;
+      hitMesh.position.y = 0.68;
       hitMesh.userData = { machineId: sp.id };
       g.add(hitMesh);
       this.bayHitboxes.push(hitMesh);
@@ -1041,7 +918,7 @@ class DioramaRenderer {
     });
   }
 
-  // ---- REDONE 3-BAY GROUNDED CONCRETE TRUCK LOADING DOCKS (Egg, Inc. x Probably Stolen!) ----
+  // ---- 3-BAY CONCRETE TRUCK LOADING DOCKS ALIGNED DIRECTLY WITH THE 3 CONVEYORS! ----
   buildTruckLoadingDocks() {
     const dockGroup = new THREE.Group();
 
@@ -1051,91 +928,79 @@ class DioramaRenderer {
     const hazardMat = new THREE.MeshStandardMaterial({ map: this.tex.hazard, roughness: 0.85, metalness: 0.1 });
     const yellowPaintMat = new THREE.MeshBasicMaterial({ color: 0x8f712f });
 
-    // 1. Raised Concrete Loading Dock Platform running back along x = 0.65..1.12 (serving all 3 Truck Bays!)
-    const platform = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 3.65), concMat);
-    platform.position.set(0.84, 0.26, -0.35);
+    // Raised concrete Loading Dock apron spanning all 3 conveyor lanes (z = -3.8 to +1.3)
+    const platform = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.50, 5.25), concMat);
+    platform.position.set(1.00, 0.25, -1.20);
     platform.castShadow = true;
     platform.receiveShadow = true;
     dockGroup.add(platform);
 
-    // Hazard-painted concrete dock edge facing the trucks
-    const dockLip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 3.65), hazardMat);
-    dockLip.position.set(1.13, 0.46, -0.35);
+    const dockLip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 5.25), hazardMat);
+    dockLip.position.set(1.28, 0.44, -1.20);
     dockGroup.add(dockLip);
 
-    // Dock Distribution Roller Track along top of the loading platform feeding Bays 1, 2, 3
-    const distTrack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.08, 3.1),
-      new THREE.MeshStandardMaterial({ map: this.tex.belt, roughness: 0.85 })
+    // Overhead Dock Signboard mounted cleanly above the far back dock canopy edge (doesn't obscure trucks from above!)
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.75, 0.50),
+      new THREE.MeshBasicMaterial({ map: this.tex.signDock })
     );
-    distTrack.position.set(0.82, 0.56, -0.35);
-    dockGroup.add(distTrack);
+    sign.position.set(1.85, 2.55, -4.25);
+    dockGroup.add(sign);
 
-    // Industrial Dock Wall & Overhead Steel Canopy Framing the 3 Bays
-    const dockCanopy = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 3.85), steelMat);
-    dockCanopy.position.set(1.38, 2.48, -0.35);
-    dockCanopy.rotation.z = -0.08;
-    dockCanopy.castShadow = true;
-    dockGroup.add(dockCanopy);
-
-    for (const pz of [-2.05, 1.35]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.50, 0.12), steelMat);
-      col.position.set(1.12, 1.25, pz);
+    // Light steel open-truss overhead frame over the docks (open top so the Control Tower sees right into the trucks!)
+    for (const pz of [-3.95, -2.10, -0.30, 1.45]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.4, 0.11), steelMat);
+      col.position.set(1.25, 1.2, pz);
       col.castShadow = true;
       dockGroup.add(col);
     }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 5.5), hazardMat);
+    beam.position.set(1.25, 2.38, -1.20);
+    dockGroup.add(beam);
 
-    // Weathered Painted "TRUCK DOCKS // BAY 01·02·03" Signboard
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.36, 0.42),
-      new THREE.MeshBasicMaterial({ map: this.tex.signDock })
-    );
-    sign.position.set(1.42, 2.74, -0.35);
-    dockGroup.add(sign);
-
-    // 2. Build the 3 Individual Truck Loading Bays (Bay 1 front z=+0.65, Bay 2 mid z=-0.38, Bay 3 back z=-1.41)
+    // 3 Grounded 6-Wheeled Cyberpunk Box-Trucks directly fed by Lanes 0, 1, 2!
     const baySpecs = [
-      { z:  0.65, cabCol: 0x8f592c, unlockMachines: 0 },  // Bay 1: Always active!
-      { z: -0.38, cabCol: 0x455c52, unlockMachines: 5 },  // Bay 2: Opens at 5 machines
-      { z: -1.41, cabCol: 0x6e3a38, unlockMachines: 15 }  // Bay 3: Opens at 15 machines
+      { z:  0.60, cabCol: 0x945b2c, unlockMachines: 0 },  // Dock 1 (Front)
+      { z: -1.20, cabCol: 0x455f54, unlockMachines: 5 },  // Dock 2 (Middle)
+      { z: -3.00, cabCol: 0x733c3a, unlockMachines: 15 }  // Dock 3 (Back)
     ];
 
     this.truckBays = [];
     const crateMat = new THREE.MeshStandardMaterial({ map: this.tex.crate, roughness: 0.85, metalness: 0.1 });
 
     baySpecs.forEach((bs, bIdx) => {
-      // Painted parking bay lane lines on the wet tarmac
-      for (const lz of [-0.46, 0.46]) {
-        const line = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.05), yellowPaintMat);
+      // Painted parking bay stripes on wet asphalt
+      for (const lz of [-0.52, 0.52]) {
+        const line = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 0.06), yellowPaintMat);
         line.rotation.x = -Math.PI / 2;
-        line.position.set(2.05, 0.014, bs.z + lz);
+        line.position.set(2.35, 0.014, bs.z + lz);
         dockGroup.add(line);
       }
 
-      // Black rubber dock bumpers on the concrete edge
-      for (const bz of [-0.28, 0.28]) {
+      // Rubber dock bumpers
+      for (const bz of [-0.30, 0.30]) {
         const bump = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.12), rubberMat);
-        bump.position.set(1.15, 0.36, bs.z + bz);
+        bump.position.set(1.30, 0.35, bs.z + bz);
         dockGroup.add(bump);
       }
 
-      // Steel ramp plate bridging dock platform into truck rear door
-      const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.56), steelMat);
-      ramp.position.set(1.14, 0.54, bs.z);
-      ramp.rotation.z = -0.10;
+      // Steel ramp chute bridging conveyor end straight into truck bed!
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.64), steelMat);
+      ramp.position.set(1.06, 0.58, bs.z);
+      ramp.rotation.z = -0.14;
       dockGroup.add(ramp);
 
-      // Roll-up corrugated bay door behind dock edge (open when active, closed when locked!)
+      // Corrugated bay door
       const door = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.92, 0.72),
+        new THREE.BoxGeometry(0.06, 0.90, 0.78),
         new THREE.MeshStandardMaterial({ map: this.tex.shutter, roughness: 0.82, metalness: 0.25 })
       );
-      door.position.set(0.64, 1.02, bs.z);
+      door.position.set(1.25, 0.95, bs.z);
       dockGroup.add(door);
 
-      // ---- GROUNDED 6-WHEELED CYBERPUNK BOX-TRUCK (Drives on wheels along tarmac!) ----
+      // ---- GROUNDED 6-WHEELED BOX-TRUCK ----
       const truck = new THREE.Group();
-      truck.position.set(1.18, 0, bs.z);
+      truck.position.set(1.34, 0, bs.z);
 
       const trailerMat = new THREE.MeshStandardMaterial({ map: this.tex.trailerSide, roughness: 0.82, metalness: 0.22 });
       const trailerDark = new THREE.MeshStandardMaterial({ color: 0x262c2e, roughness: 0.88, metalness: 0.2 });
@@ -1144,80 +1009,69 @@ class DioramaRenderer {
       const headMat = new THREE.MeshStandardMaterial({ color: 0xffe4a8, emissive: 0xd9a84e, emissiveIntensity: 1.1 });
       const brakeMat = new THREE.MeshStandardMaterial({ color: 0xaa2828, emissive: 0x991f1f, emissiveIntensity: 0.9 });
 
-      // Hollow Box-Truck Cargo Trailer (open rear facing left toward dock so crates stack visibly inside!)
-      const tFloor = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.08, 0.68), trailerDark);
-      tFloor.position.set(0.45, 0.34, 0);
+      // Open-top / high-visibility box-truck cargo bed so looking down from the Control Tower you see crates stack inside!
+      const tFloor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.72), trailerDark);
+      tFloor.position.set(0.48, 0.34, 0);
       tFloor.castShadow = true;
       tFloor.receiveShadow = true;
       truck.add(tFloor);
 
-      const tRoof = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.68), trailerDark);
-      tRoof.position.set(0.45, 1.02, 0);
-      tRoof.castShadow = true;
-      truck.add(tRoof);
-
-      // Left & right corrugated trailer walls (front side slightly lower/cutaway window so player sees crates inside!)
-      const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.68, 0.05), trailerMat);
-      backWall.position.set(0.45, 0.68, -0.33);
-      backWall.castShadow = true;
-      truck.add(backWall);
-
-      const frontWallLower = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.28, 0.05), trailerMat);
-      frontWallLower.position.set(0.45, 0.48, 0.33);
-      frontWallLower.castShadow = true;
-      truck.add(frontWallLower);
-
-      const cabDivider = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.68, 0.68), trailerDark);
-      cabDivider.position.set(0.88, 0.68, 0);
+      for (const sz of [-0.35, 0.35]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.42, 0.05), trailerMat);
+        wall.position.set(0.48, 0.56, sz);
+        wall.castShadow = true;
+        truck.add(wall);
+      }
+      const cabDivider = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.62, 0.72), trailerDark);
+      cabDivider.position.set(0.94, 0.64, 0);
       truck.add(cabDivider);
 
-      // Rear Roll-Up Truck Shutter (raises when loading, shuts before driving off!)
+      // Rear tailgate door
       const rearDoor = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.62, 0.62),
+        new THREE.BoxGeometry(0.05, 0.44, 0.68),
         new THREE.MeshStandardMaterial({ map: this.tex.shutter, roughness: 0.8 })
       );
-      rearDoor.position.set(0.03, 0.96, 0);
-      rearDoor.scale.y = 0.12;
+      rearDoor.position.set(0.03, 0.56, 0);
+      rearDoor.scale.y = 0.15;
       truck.add(rearDoor);
 
-      // Chunky Matte Armored Truck Cab (facing right toward road!)
-      const cabBody = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.56, 0.66), cabMat);
-      cabBody.position.set(1.12, 0.58, 0);
+      // Armored matte truck cab
+      const cabBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.70), cabMat);
+      cabBody.position.set(1.18, 0.59, 0);
       cabBody.castShadow = true;
       truck.add(cabBody);
 
-      const cabHood = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.30, 0.62), cabMat);
-      cabHood.position.set(1.40, 0.45, 0);
+      const cabHood = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.30, 0.64), cabMat);
+      cabHood.position.set(1.48, 0.45, 0);
       cabHood.castShadow = true;
       truck.add(cabHood);
 
-      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.20, 0.56), glassMat);
-      windshield.position.set(1.33, 0.72, 0);
-      windshield.rotation.z = 0.15;
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.58), glassMat);
+      windshield.position.set(1.40, 0.74, 0);
+      windshield.rotation.z = 0.16;
       truck.add(windshield);
 
-      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.68), steelMat);
-      bumper.position.set(1.50, 0.28, 0);
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.72), steelMat);
+      bumper.position.set(1.58, 0.28, 0);
       truck.add(bumper);
 
-      // Warm Headlights & Rear Brake Lights
-      for (const hz of [-0.21, 0.21]) {
-        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.11), headMat);
-        hl.position.set(1.49, 0.44, hz);
+      for (const hz of [-0.22, 0.22]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.12), headMat);
+        hl.position.set(1.57, 0.44, hz);
         truck.add(hl);
-        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.09), brakeMat);
+        const bl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.10), brakeMat);
         bl.position.set(0.01, 0.36, hz);
         truck.add(bl);
       }
 
-      // 6 Real Grounded Rubber Wheels on the asphalt (y = 0.16, radius = 0.16 -> sits flush at y = 0!)
+      // 6 Grounded Rubber Tires spinning on the wet tarmac!
       const wheels = [];
-      const tireGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.11, 10);
+      const tireGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.12, 10);
       tireGeo.rotateX(Math.PI / 2);
-      const hubGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.125, 8);
+      const hubGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.135, 8);
       hubGeo.rotateX(Math.PI / 2);
       const hubMat = new THREE.MeshStandardMaterial({ color: 0x626b70, roughness: 0.6, metalness: 0.35 });
-      for (const [wx, wz] of [[0.24, -0.34], [0.24, 0.34], [0.58, -0.34], [0.58, 0.34], [1.24, -0.34], [1.24, 0.34]]) {
+      for (const [wx, wz] of [[0.24, -0.36], [0.24, 0.36], [0.62, -0.36], [0.62, 0.36], [1.30, -0.36], [1.30, 0.36]]) {
         const wg = new THREE.Group();
         wg.position.set(wx, 0.16, wz);
         wg.add(new THREE.Mesh(tireGeo, rubberMat), new THREE.Mesh(hubGeo, hubMat));
@@ -1225,11 +1079,11 @@ class DioramaRenderer {
         wheels.push(wg);
       }
 
-      // 4 Visible Gritty Crates inside the open box-truck bed!
+      // 4 Gritty Wooden/Steel Crates stacking visibly inside the open truck bed!
       const crates = [];
-      const slots = [[0.22, 0.51, -0.15], [0.22, 0.51, 0.15], [0.58, 0.51, -0.15], [0.58, 0.51, 0.15]];
+      const slots = [[0.24, 0.52, -0.16], [0.24, 0.52, 0.16], [0.62, 0.52, -0.16], [0.62, 0.52, 0.16]];
       slots.forEach(([cx, cy, cz]) => {
-        const cr = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.26), crateMat);
+        const cr = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.28, 0.28), crateMat);
         cr.position.set(cx, cy, cz);
         cr.castShadow = true;
         cr.visible = false;
@@ -1252,7 +1106,7 @@ class DioramaRenderer {
         wheels,
         crates,
         crateCount: 0,
-        state: 'docked', // 'docked' | 'closing' | 'departing' | 'arriving'
+        state: 'docked',
         timer: 0,
         speed: 0
       });
@@ -1262,180 +1116,240 @@ class DioramaRenderer {
     this.dockGroup = dockGroup;
   }
 
-  // ---- GRITTY FOREGROUND WORKBENCH + PROMINENT SLEEK CAST-IRON 3D LEVER ----
-  buildForegroundWorkbench() {
-    this.benchGroup = new THREE.Group();
-    this.benchGroup.position.set(0, 0, 6.2);
+  // ---- ELEVATED CONTROL TOWER BOOTH + BIG 3D CONTROL PANEL (LEVER + UPGRADE BLOCK!) ----
+  buildControlTowerBoothAndPanel() {
+    this.towerGroup = new THREE.Group();
+    // Anchored smoothly with camera look-around so you feel seated inside the Control Tower!
+    this.towerGroup.position.set(0, 0, 0);
 
-    const deskMat = new THREE.MeshStandardMaterial({ map: this.tex.desk, roughness: 0.86, metalness: 0.12 });
-    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c3336, roughness: 0.72, metalness: 0.35 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: 0x9e783d, roughness: 0.45, metalness: 0.52 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x232a2e, roughness: 0.78, metalness: 0.32 });
+    const consoleMat = new THREE.MeshStandardMaterial({ map: this.tex.console, roughness: 0.76, metalness: 0.28 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x2c3438, roughness: 0.68, metalness: 0.38 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0x9e783d, roughness: 0.42, metalness: 0.52 });
 
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.24, 1.75), deskMat);
-    deskTop.position.set(0, 0.90, 0);
-    deskTop.receiveShadow = true;
-    this.benchGroup.add(deskTop);
+    // 1. Control Tower Observation Window Frame (angled steel struts & tinted glass border!)
+    for (const sx of [-1.72, 1.72]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.6, 0.16), frameMat);
+      mullion.position.set(sx, 5.75, 6.45);
+      mullion.rotation.x = 0.16; // Classic angled control-tower glass tilt!
+      this.towerGroup.add(mullion);
+    }
+    // Thin top observation window header beam
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.24), frameMat);
+    topBeam.position.set(0, 7.22, 6.68);
+    this.towerGroup.add(topBeam);
 
-    const deskFront = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.90, 1.55), ironMat);
-    deskFront.position.set(0, 0.38, 0.05);
-    this.benchGroup.add(deskFront);
-
-    const deskEdge = new THREE.Mesh(new THREE.BoxGeometry(6.84, 0.07, 0.10), brassMat);
-    deskEdge.position.set(0, 1.00, 0.85);
-    this.benchGroup.add(deskEdge);
-
-    // ---- LEFT OF WORKBENCH: COZY GRITTY 3D CRT TERMINAL + CASSETTE PLAYER + MUG ----
-    const crtGroup = new THREE.Group();
-    crtGroup.position.set(-0.84, 1.02, -0.05);
-    crtGroup.rotation.y = 0.28;
-
-    const crtCaseMat = new THREE.MeshStandardMaterial({ color: 0x3b4346, roughness: 0.80, metalness: 0.16 });
-    const crtHousing = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.54, 0.52), crtCaseMat);
-    crtHousing.position.y = 0.27;
-    crtHousing.castShadow = true;
-    crtGroup.add(crtHousing);
-
-    const crtBezel = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.44, 0.08), new THREE.MeshStandardMaterial({ color: 0x1b2022, roughness: 0.85 }));
-    crtBezel.position.set(0, 0.28, 0.24);
-    crtGroup.add(crtBezel);
-
-    const crtScreen = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.50, 0.36),
-      new THREE.MeshBasicMaterial({ map: this.tex.crtScreen })
+    // Subtle rain-sheened angled observation glass strip near top sill (doesn't wash out factory!)
+    const glassPane = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 2.7),
+      new THREE.MeshBasicMaterial({ color: 0x5c7c85, transparent: true, opacity: 0.045, depthWrite: false })
     );
-    crtScreen.position.set(0, 0.28, 0.29);
-    crtGroup.add(crtScreen);
+    glassPane.position.set(0, 5.75, 6.42);
+    glassPane.rotation.x = 0.16;
+    this.towerGroup.add(glassPane);
 
-    this.crtHitbox = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.66, 0.62),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    this.crtHitbox.position.y = 0.30;
-    crtGroup.add(this.crtHitbox);
-    this.benchGroup.add(crtGroup);
+    // Lower observation window sill lip joining the Control Panel Desk
+    const sillBar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.22), ironMat);
+    sillBar.position.set(0, 4.46, 6.46);
+    this.towerGroup.add(sillBar);
 
-    const cass = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.10, 0.22), new THREE.MeshStandardMaterial({ color: 0x2f363a, roughness: 0.82 }));
-    cass.position.set(-0.78, 1.07, 0.46);
-    cass.rotation.y = 0.20;
-    this.benchGroup.add(cass);
-    this.cassSpool1 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 8), brassMat);
-    this.cassSpool1.position.set(-0.83, 1.13, 0.46);
-    this.cassSpool2 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.025, 8), brassMat);
-    this.cassSpool2.position.set(-0.72, 1.13, 0.46);
-    this.benchGroup.add(this.cassSpool1, this.cassSpool2);
+    // 2. BIG ANGLED 3D STEEL CONTROL PANEL CONSOLE DESK (spans lower third of screen!)
+    const panelGroup = new THREE.Group();
+    panelGroup.position.set(0, 4.18, 7.12);
+    panelGroup.rotation.x = 0.34; // Tilted ergonomically toward the overseer!
 
-    const mug = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.072, 0.17, 10),
-      new THREE.MeshStandardMaterial({ color: 0x8f4e2b, roughness: 0.68 })
-    );
-    mug.position.set(-0.46, 1.10, 0.44);
-    this.benchGroup.add(mug);
+    const mainDesk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 1.55), consoleMat);
+    mainDesk.receiveShadow = true;
+    panelGroup.add(mainDesk);
 
-    // ---- PROMINENT CENTER-RIGHT FOREGROUND: SLEEK HEAVY CAST-IRON 3D OVERCLOCK LEVER ----
-    const leverRig = new THREE.Group();
-    leverRig.position.set(0.32, 1.02, 0.12);
-    leverRig.rotation.y = -0.06;
-    leverRig.scale.set(1.22, 1.22, 1.22);
+    const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(3.22, 0.07, 0.08), brassMat);
+    frontTrim.position.set(0, 0.14, 0.76);
+    panelGroup.add(frontTrim);
 
-    // Heavy matte cast-iron steel console box (NO garish neon stripes!)
-    const leverBox = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.34, 0.84), ironMat);
-    leverBox.position.y = 0.17;
-    leverBox.castShadow = true;
-    leverBox.receiveShadow = true;
-    leverRig.add(leverBox);
+    // ---- LEFT HALF OF CONTROL PANEL: BIG 3D MECHANICAL OVERCLOCK LEVER + 8-BAR METER ----
+    const leverUnit = new THREE.Group();
+    leverUnit.position.set(-0.37, 0.14, -0.02);
+    leverUnit.scale.set(0.94, 0.94, 0.94);
 
-    // Brushed gunmetal steel top plate with 4 brass hex corner bolts
-    const topPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.98, 0.05, 0.88),
-      new THREE.MeshStandardMaterial({ map: this.tex.machinePanel, color: 0x6b777d, roughness: 0.72, metalness: 0.32 })
-    );
-    topPlate.position.y = 0.35;
-    topPlate.receiveShadow = true;
-    leverRig.add(topPlate);
+    const leverHousing = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.82), ironMat);
+    leverHousing.position.y = 0.07;
+    leverUnit.add(leverHousing);
 
-    for (const [bx, bz] of [[-0.42, -0.36], [0.42, -0.36], [-0.42, 0.36], [0.42, 0.36]]) {
-      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.04, 6), brassMat);
-      bolt.position.set(bx, 0.38, bz);
-      leverRig.add(bolt);
+    for (const [bx, bz] of [[-0.26, -0.35], [0.26, -0.35], [-0.26, 0.35], [0.26, 0.35]]) {
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 6), brassMat);
+      bolt.position.set(bx, 0.15, bz);
+      leverUnit.add(bolt);
     }
 
-    // Deep recessed machined steel guide track
-    const slotRim = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.66), brassMat);
-    slotRim.position.set(0.10, 0.37, 0);
-    leverRig.add(slotRim);
-    const slotCut = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.60), new THREE.MeshBasicMaterial({ color: 0x090b0d }));
-    slotCut.position.set(0.10, 0.38, 0);
-    leverRig.add(slotCut);
+    // Machined brass slot track + recessed dark channel
+    const slotRim = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.56), brassMat);
+    slotRim.position.set(0.08, 0.15, -0.02);
+    leverUnit.add(slotRim);
+    const slotCut = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.05, 0.50), new THREE.MeshBasicMaterial({ color: 0x07090b }));
+    slotCut.position.set(0.08, 0.155, -0.02);
+    leverUnit.add(slotCut);
 
-    // Crisp weathered riveted "OVERCLOCK // PULL & HOLD" nameplate on front
-    const plateMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.84, 0.30),
-      new THREE.MeshBasicMaterial({ map: this.tex.leverPlate })
+    // Riveted "OVERCLOCK" faceplate on front edge of lever housing
+    const leverPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.54, 0.15),
+      new THREE.MeshBasicMaterial({ map: this.tex.leverLabel })
     );
-    plateMesh.position.set(0, 0.18, 0.43);
-    leverRig.add(plateMesh);
+    leverPlate.rotation.x = -Math.PI / 2;
+    leverPlate.position.set(0, 0.145, 0.33);
+    leverUnit.add(leverPlate);
 
-    // 8 Subtle Realistic Recessed Vacuum-Tube / Amber Indicator Bars (NO harsh neon!)
+    // 8 Subtle Glowing Vacuum-Tube Indicator Segments beside the lever slot
     this.leverLeds = [];
     for (let i = 0; i < 8; i++) {
       const ledMat = new THREE.MeshStandardMaterial({
-        color: 0x1e2528, emissive: 0x4cb888, emissiveIntensity: 0.04, roughness: 0.4
+        color: 0x1c2326, emissive: 0x52b086, emissiveIntensity: 0.04, roughness: 0.38
       });
-      const led = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.055, 0.055), ledMat);
-      led.position.set(-0.26, 0.40, 0.27 - i * 0.078);
-      leverRig.add(led);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.048), ledMat);
+      led.position.set(-0.17, 0.16, 0.20 - i * 0.064);
+      leverUnit.add(led);
       this.leverLeds.push(ledMat);
     }
 
-    // ---- ARTICULATED HEAVY INDUSTRIAL 3D LEVER SHAFT & WEATHERED CRIMSON T-HANDLE ----
+    // Articulated Heavy 3D Lever Shaft & Crimson-Brass T-Bar Handle!
     this.leverPivot = new THREE.Group();
-    this.leverPivot.position.set(0.10, 0.28, 0.0);
+    this.leverPivot.position.set(0.08, 0.10, -0.02);
 
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.28, 12), brassMat);
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.18, 12), brassMat);
     drum.rotation.z = Math.PI / 2;
     this.leverPivot.add(drum);
 
-    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x8d9aa1, roughness: 0.38, metalness: 0.58 });
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.066, 0.78, 10), shaftMat);
-    shaft.position.y = 0.39;
-    shaft.castShadow = true;
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x9aa7ad, roughness: 0.34, metalness: 0.62 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 0.56, 10), shaftMat);
+    shaft.position.y = 0.28;
     this.leverPivot.add(shaft);
 
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.09, 10), brassMat);
-    collar.position.y = 0.70;
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.06, 10), brassMat);
+    collar.position.y = 0.50;
     this.leverPivot.add(collar);
 
-    // Weathered matte crimson industrial grip (tactile, weighty, NOT glowy plastic!)
     this.leverGripMat = new THREE.MeshStandardMaterial({
-      color: 0xa62632, emissive: 0x3d090e, emissiveIntensity: 0.28, roughness: 0.52, metalness: 0.18
+      color: 0xb02835, emissive: 0x470b10, emissiveIntensity: 0.30, roughness: 0.48, metalness: 0.18
     });
-    const gripBar = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.64, 14), this.leverGripMat);
+    const gripBar = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.44, 14), this.leverGripMat);
     gripBar.rotation.z = Math.PI / 2;
-    gripBar.position.y = 0.80;
-    gripBar.castShadow = true;
+    gripBar.position.y = 0.57;
     this.leverPivot.add(gripBar);
 
-    for (const gx of [-0.33, 0.33]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.118, 0.118, 0.075, 12), brassMat);
+    for (const gx of [-0.23, 0.23]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, 0.055, 12), brassMat);
       cap.rotation.z = Math.PI / 2;
-      cap.position.set(gx, 0.80, 0);
+      cap.position.set(gx, 0.57, 0);
       this.leverPivot.add(cap);
     }
 
     this.leverPivot.rotation.x = this.leverAngle;
-    leverRig.add(this.leverPivot);
+    leverUnit.add(this.leverPivot);
 
-    // Generous 3D thumb hitbox so grabbing or dragging down the lever is effortless!
+    // Generous 3D thumb hitbox for the Overclock Lever
     this.leverHitbox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.50, 1.55, 1.45),
+      new THREE.BoxGeometry(0.76, 0.95, 0.92),
       new THREE.MeshBasicMaterial({ visible: false })
     );
-    this.leverHitbox.position.set(0.05, 0.66, 0.18);
-    leverRig.add(this.leverHitbox);
+    this.leverHitbox.position.set(0.02, 0.42, 0.06);
+    leverUnit.add(this.leverHitbox);
+    panelGroup.add(leverUnit);
 
-    this.leverRig = leverRig;
-    this.benchGroup.add(leverRig);
-    this.scene.add(this.benchGroup);
+    // ---- RIGHT HALF OF CONTROL PANEL: THE 3D UPGRADE BLOCK OF CONTROLS! ----
+    const blockUnit = new THREE.Group();
+    blockUnit.position.set(0.28, 0.14, -0.02);
+    blockUnit.scale.set(0.87, 0.87, 0.87);
+
+    const blockBox = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.16, 0.88), ironMat);
+    blockBox.position.y = 0.08;
+    blockUnit.add(blockBox);
+
+    // Header plate: "UPGRADE CONTROLS"
+    const hdrMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.12),
+      new THREE.MeshBasicMaterial({ map: this.tex.blockHeader })
+    );
+    hdrMesh.rotation.x = -Math.PI / 2;
+    hdrMesh.position.set(0, 0.165, -0.35);
+    blockUnit.add(hdrMesh);
+
+    // Upper Half of Upgrade Block: Embedded Live Green-Phosphor 3D CRT Monitor!
+    const crtFrame = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 0.36), new THREE.MeshStandardMaterial({ color: 0x1a1f22, roughness: 0.85 }));
+    crtFrame.position.set(0, 0.16, -0.09);
+    blockUnit.add(crtFrame);
+
+    const crtScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.60, 0.30),
+      new THREE.MeshBasicMaterial({ map: this.tex.crtScreen })
+    );
+    crtScreen.rotation.x = -Math.PI / 2;
+    crtScreen.position.set(0, 0.19, -0.09);
+    blockUnit.add(crtScreen);
+
+    // Lower Half of Upgrade Block: 3 Big Tactile Illuminated 3D Physical Push-Buttons (BUILD / TECH / REBOOT)!
+    this.panelButtons = [];
+    this.panelBtnHitboxes = [];
+    const btnDefs = [
+      { tab: 'build',    x: -0.22, tex: this.tex.btnBuild,  ledCol: 0xd4a14c },
+      { tab: 'upgrades', x:  0.00, tex: this.tex.btnTech,   ledCol: 0x67b896 },
+      { tab: 'reboot',   x:  0.22, tex: this.tex.btnReboot, ledCol: 0xd96868 }
+    ];
+
+    btnDefs.forEach(bd => {
+      const bg = new THREE.Group();
+      bg.position.set(bd.x, 0.16, 0.24);
+
+      // Recessed dark steel button bezel
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.04, 0.22), new THREE.MeshStandardMaterial({ color: 0x171b1e, roughness: 0.8 }));
+      bezel.position.y = 0.01;
+      bg.add(bezel);
+
+      // Physical moving 3D keycap button that depresses when tapped!
+      const capSideMat = new THREE.MeshStandardMaterial({ color: 0x3b444a, roughness: 0.65, metalness: 0.25 });
+      const capTopMat = new THREE.MeshStandardMaterial({
+        map: bd.tex, emissive: bd.ledCol, emissiveIntensity: 0.18, roughness: 0.45
+      });
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(0.175, 0.07, 0.16),
+        [capSideMat, capSideMat, capTopMat, capSideMat, capSideMat, capSideMat]
+      );
+      cap.position.set(0, 0.045, 0.015);
+      bg.add(cap);
+
+      // Indicator Status LED right above each button (glows when affordable!)
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0x1e2528, emissive: bd.ledCol, emissiveIntensity: 0.05
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.03), ledMat);
+      led.position.set(0, 0.035, -0.105);
+      bg.add(led);
+
+      // Generous invisible hitbox for easy thumb tapping on 3D buttons
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.22, 0.28),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hit.position.set(0, 0.06, 0);
+      hit.userData = { panelTab: bd.tab };
+      bg.add(hit);
+      this.panelBtnHitboxes.push(hit);
+
+      blockUnit.add(bg);
+      this.panelButtons.push({ tab: bd.tab, cap, capTopMat, ledMat, ledCol: bd.ledCol, pressTimer: 0 });
+    });
+
+    panelGroup.add(blockUnit);
+
+    // Cozy ceramic mug & mini cassette deck on far-left console wing (visible on wider screens)
+    const mug = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.065, 0.06, 0.14, 10),
+      new THREE.MeshStandardMaterial({ color: 0x8f4e2b, roughness: 0.68 })
+    );
+    mug.position.set(-0.82, 0.21, 0.15);
+    panelGroup.add(mug);
+
+    this.panelGroup = panelGroup;
+    this.towerGroup.add(panelGroup);
+    this.scene.add(this.towerGroup);
   }
 
   buildUpgradeVisuals() {
@@ -1443,13 +1357,13 @@ class DioramaRenderer {
     this.loaderArmNodes = [];
     const armMat = new THREE.MeshStandardMaterial({ color: 0x525e64, roughness: 0.65, metalness: 0.35 });
     const gripMat = new THREE.MeshStandardMaterial({ color: 0x9e783d, roughness: 0.55, metalness: 0.35 });
-    for (const ax of [-1.65, -0.65, 0.35]) {
+    for (const [ax, az] of [[-1.7, 0.55], [-0.4, -1.25], [-1.3, -3.05]]) {
       const pivot = new THREE.Group();
-      pivot.position.set(ax, 4.45, 0.35);
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.3, 0.10), armMat);
-      shaft.position.y = -0.65;
-      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.18), gripMat);
-      grip.position.y = -1.32;
+      pivot.position.set(ax, 3.6, az);
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.35, 0.09), armMat);
+      shaft.position.y = -0.68;
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.18), gripMat);
+      grip.position.y = -1.36;
       pivot.add(shaft, grip);
       this.loaderArms.add(pivot);
       this.loaderArmNodes.push(pivot);
@@ -1463,43 +1377,43 @@ class DioramaRenderer {
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.10, 0.24), armMat);
       const eye = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.26), new THREE.MeshBasicMaterial({ color: 0x5cb38c }));
       dg.add(body, eye);
-      dg.position.set(i === 0 ? -1.5 : 0.6, 3.25 + i * 0.38, -0.2);
+      dg.position.set(i === 0 ? -1.8 : 0.8, 2.75 + i * 0.45, -1.2 + i * 1.4);
       dg.visible = false;
       this.scene.add(dg);
-      this.bayDrones.push({ group: dg, dir: i === 0 ? 1 : -1, spd: 1.4 + i * 0.4 });
+      this.bayDrones.push({ group: dg, dir: i === 0 ? 1 : -1, spd: 1.5 + i * 0.45 });
     }
   }
 
   buildGoldenDrone() {
     this.goldenGroup = new THREE.Group();
     const goldMat = new THREE.MeshStandardMaterial({
-      color: 0xd4a437, emissive: 0x735212, emissiveIntensity: 0.85, roughness: 0.35, metalness: 0.55
+      color: 0xd4a437, emissive: 0x735212, emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.55
     });
     const coreMat = new THREE.MeshBasicMaterial({ color: 0xd94854 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 0.48), goldMat);
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), coreMat);
-    core.position.z = 0.20;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.28, 0.50), goldMat);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), coreMat);
+    core.position.z = 0.22;
     this.goldenGroup.add(body, core);
 
     const hitbox = new THREE.Mesh(
-      new THREE.SphereGeometry(0.95, 8, 8),
+      new THREE.SphereGeometry(1.05, 8, 8),
       new THREE.MeshBasicMaterial({ visible: false })
     );
     this.goldenGroup.add(hitbox);
     this.goldenHitbox = hitbox;
 
-    const rGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.03, 10);
+    const rGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.03, 10);
     const rMat = new THREE.MeshBasicMaterial({ color: 0x99b3bd });
-    for (const [rx, rz] of [[-0.42, -0.25], [0.42, -0.25], [-0.42, 0.25], [0.42, 0.25]]) {
+    for (const [rx, rz] of [[-0.44, -0.26], [0.44, -0.26], [-0.44, 0.26], [0.44, 0.26]]) {
       const r = new THREE.Mesh(rGeo, rMat);
-      r.position.set(rx, 0.14, rz);
+      r.position.set(rx, 0.15, rz);
       this.goldenGroup.add(r);
     }
     this.goldenGroup.visible = false;
     this.scene.add(this.goldenGroup);
   }
 
-  // ---- SILKY-SMOOTH DIRECT 3D INTERACTION ----
+  // ---- DIRECT 3D INTERACTION: LEVER, 3D UPGRADE BLOCK BUTTONS, MACHINES, DRONES, PAN ----
   bindInput() {
     const getNDC = (e) => {
       const rect = this.canvas.getBoundingClientRect();
@@ -1513,6 +1427,7 @@ class DioramaRenderer {
       const { sx, sy } = getNDC(e);
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
+      // 1. Golden Glitch Drone outside hangar windows
       if (this.engine.goldenDrone && this.goldenGroup.visible) {
         if (this.raycaster.intersectObject(this.goldenHitbox, true).length > 0) {
           this.blastGoldenDrone();
@@ -1520,16 +1435,24 @@ class DioramaRenderer {
         }
       }
 
+      // 2. BIG 3D Mechanical Overclock Lever on left of Control Panel!
       if (this.raycaster.intersectObject(this.leverHitbox, true).length > 0) {
         this.setLeverHeld(true);
         return;
       }
 
-      if (this.raycaster.intersectObject(this.crtHitbox, true).length > 0) {
-        if (this.onOpenTab) this.onOpenTab('upgrades');
+      // 3. 3D Upgrade Block Push-Buttons (BUILD / TECH / REBOOT) on right of Control Panel!
+      const btnHits = this.raycaster.intersectObjects(this.panelBtnHitboxes, false);
+      if (btnHits.length > 0) {
+        const tab = btnHits[0].object.userData.panelTab;
+        const pBtn = this.panelButtons.find(b => b.tab === tab);
+        if (pBtn) pBtn.pressTimer = 0.22;
+        if (window.SFX) window.SFX.play('switch');
+        if (this.onOpenTab) this.onOpenTab(tab);
         return;
       }
 
+      // 4. Pan or tap a 3D machine on the factory floor below!
       this.draggingPan = true;
       this.dragMoved = false;
       this.dragStartX = e.clientX;
@@ -1542,7 +1465,7 @@ class DioramaRenderer {
       const dx = e.clientX - this.dragStartX;
       if (Math.abs(dx) > 10) this.dragMoved = true;
       if (this.dragMoved) {
-        this.panTarget = Math.max(-1.4, Math.min(1.6, this.dragStartPan - dx * 0.0075));
+        this.panTarget = Math.max(-1.6, Math.min(1.6, this.dragStartPan - dx * 0.008));
       }
     });
 
@@ -1561,10 +1484,10 @@ class DioramaRenderer {
               const bay = this.bays.find(b => b.spec.id === mId);
               if (bay) {
                 bay.bounceTimer = 0.24;
-                const pos = bay.group.position.clone().add(new THREE.Vector3(0, 1.0, 0));
+                const pos = bay.group.position.clone().add(new THREE.Vector3(0, 0.9, 0));
                 this.spawn3DSparks(pos, 0xd49a45, 9);
                 const sp = this.projectToScreen(pos);
-                this.spawnPopup(sp.x, sp.y - 12, `${bay.spec.label} +1`, '#7bc2a4');
+                this.spawnPopup(sp.x, sp.y - 10, `${bay.spec.label} +1`, '#7bc2a4');
               }
               if (this.onInteract) this.onInteract(true);
               return;
@@ -1588,12 +1511,11 @@ class DioramaRenderer {
       this.leverShake = 0.14;
       this.holdAccum = 0;
       if (window.SFX) window.SFX.play('lever_pull');
-      this.spawn3DSparks(new THREE.Vector3(this.benchGroup.position.x + 0.32, 1.48, 6.2), 0xd99b43, 6);
-      const sp = this.projectToScreen(new THREE.Vector3(this.benchGroup.position.x + 0.32, 2.05, 6.0));
-      this.doPulse(sp.x, sp.y - 12);
+      const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x - 0.34, 4.75, 7.18));
+      this.doPulse(sp.x, sp.y - 16);
     } else if (!isHeld && this.holdingLever) {
       this.holdingLever = false;
-      this.leverTarget = -0.44;
+      this.leverTarget = -0.42;
       if (window.SFX) window.SFX.play('lever_release');
     }
   }
@@ -1604,7 +1526,7 @@ class DioramaRenderer {
     if (!res) return;
 
     if (this.laserMesh) this.scene.remove(this.laserMesh);
-    const start = new THREE.Vector3(0, 4.9, -2.0);
+    const start = new THREE.Vector3(0, 5.5, 5.5);
     const dir = new THREE.Vector3().subVectors(worldPos, start);
     const len = dir.length();
     const geo = new THREE.CylinderGeometry(0.04, 0.06, len, 6);
@@ -1627,12 +1549,12 @@ class DioramaRenderer {
     const color = res.crit ? '#e8c474' : '#7bc2a4';
     this.spawnPopup(screenX, Math.max(70, screenY - 8), `${res.crit ? '★' : '+'}₡${fmt(res.amount)}`, color);
     this.spawnBeltItem(null, res.crit);
-    this.spawn3DSparks(new THREE.Vector3(-1.4 + Math.random() * 1.9, 1.15, 0.52), 0xd49a45, res.crit ? 7 : 3);
+    this.spawn3DSparks(new THREE.Vector3(-1.5 + Math.random() * 2.0, 0.9, 0.60), 0xd49a45, res.crit ? 7 : 3);
     if (this.onInteract) this.onInteract(false);
   }
 
   spawnBeltItem(machineId = null, isCrit = false) {
-    if (this.beltItems.length >= 18) return;
+    if (this.beltItems.length >= 24) return;
     let id = machineId;
     if (!id) {
       const owned = MACHINES.filter(m => (this.engine.machines[m.id] || 0) > 0);
@@ -1646,16 +1568,23 @@ class DioramaRenderer {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 
-    const bayXMap = { scrap_bot: -2.02, wafer_etcher: -1.24, optic_spinner: -0.46, deck_stamper: 0.30, synapse_loom: -1.55, drone_foundry: -0.25, quantum_forge: -0.25, singularity_core: -0.25 };
-    const startX = (bayXMap[id] ?? -2.02) + (Math.random() - 0.5) * 0.20;
-    mesh.position.set(startX, 1.38, 0.52 + (Math.random() - 0.5) * 0.18);
+    const info = this.machineLaneMap[id] || { lane: 0, x: -2.35 };
+    // Ensure item spawns on an active truck dock lane (or distributes across active lanes!)
+    const activeLanes = this.truckBays.filter(b => b.active).map(b => b.idx);
+    const laneIdx = activeLanes.includes(info.lane)
+      ? info.lane
+      : activeLanes[Math.floor(Math.random() * activeLanes.length)] ?? 0;
+
+    const laneZ = this.laneZs[laneIdx];
+    const startX = info.x + (Math.random() - 0.5) * 0.22;
+    mesh.position.set(startX, 1.15, laneZ + (Math.random() - 0.5) * 0.14);
     this.scene.add(mesh);
-    this.beltItems.push({ mesh, id, crit, vy: 0, spin: (Math.random() - 0.5) * 1.4 });
+    this.beltItems.push({ mesh, id, laneIdx, crit, vy: 0, spin: (Math.random() - 0.5) * 1.4 });
   }
 
   spawn3DSparks(origin, colorHex, count = 6) {
     if (this.sparks.length > 75) return;
-    const geo = new THREE.BoxGeometry(0.05, 0.05, 0.05);
+    const geo = new THREE.BoxGeometry(0.055, 0.055, 0.055);
     const mat = new THREE.MeshBasicMaterial({ color: colorHex });
     for (let i = 0; i < count; i++) {
       const m = new THREE.Mesh(geo, mat);
@@ -1689,31 +1618,31 @@ class DioramaRenderer {
   updateDeskCRT() {
     const g = this.crtCtx;
     const eng = this.engine;
-    g.fillStyle = '#0c1714';
-    g.fillRect(0, 0, 96, 64);
-    g.fillStyle = '#132621';
-    for (let y = 0; y < 64; y += 8) g.fillRect(0, y, 96, 1);
-    for (let x = 0; x < 96; x += 12) g.fillRect(x, 0, 1, 64);
+    g.fillStyle = '#0b1613';
+    g.fillRect(0, 0, 96, 56);
+    g.fillStyle = '#12241f';
+    for (let y = 0; y < 56; y += 8) g.fillRect(0, y, 96, 1);
+    for (let x = 0; x < 96; x += 12) g.fillRect(x, 0, 1, 56);
 
     g.fillStyle = '#5bb890';
     g.font = 'bold 8px monospace';
-    g.fillText('SECTOR-09 CRT', 5, 11);
+    g.fillText('TOWER-09 LIVE', 5, 11);
 
     g.fillStyle = '#d4a14c';
-    g.font = 'bold 10px monospace';
+    g.font = 'bold 11px monospace';
     g.fillText(`+${fmt(eng.getTotalCps())}/s`, 5, 25);
 
+    // Live factory output waveform
     g.fillStyle = '#5bb890';
     const amp = 4 + (eng.combo - 1) * 3.5;
     for (let x = 4; x < 92; x += 3) {
-      const y = 42 + Math.round(Math.sin(x * 0.16 + this.clock * 6) * Math.min(10, amp));
+      const y = 39 + Math.round(Math.sin(x * 0.16 + this.clock * 6) * Math.min(9, amp));
       g.fillRect(x, y, 2, 2);
     }
 
-    const availUpg = UPGRADE_TREE.filter(u => eng.canBuyUpgrade(u.id)).length;
-    g.fillStyle = availUpg > 0 ? '#d9b56c' : '#4a856d';
+    g.fillStyle = '#82a898';
     g.font = 'bold 7px monospace';
-    g.fillText(availUpg > 0 ? 'TAP: TECH READY' : 'TAP FOR TECH >>', 5, 59);
+    g.fillText(`COMBO ${eng.combo.toFixed(1)}x`, 5, 53);
     this.tex.crtScreen.needsUpdate = true;
   }
 
@@ -1729,7 +1658,7 @@ class DioramaRenderer {
       this.renderer.setSize(w, h, false);
       const aspect = w / h;
       this.camera.aspect = aspect;
-      this.camera.fov = aspect < 0.7 ? 56 : aspect < 1.1 ? 50 : 44;
+      this.camera.fov = aspect < 0.7 ? 58 : aspect < 1.1 ? 50 : 44;
       this.camera.updateProjectionMatrix();
       this.overlay.width = w;
       this.overlay.height = h;
@@ -1743,33 +1672,31 @@ class DioramaRenderer {
     const eng = this.engine;
     const frenzy = eng.frenzyTimer > 0;
 
-    // Smooth camera pan + subtle micro-shake when slamming the heavy cast-iron lever
+    // Smooth horizontal pan inside Control Tower + subtle lever slam micro-shake
     this.panX += (this.panTarget - this.panX) * Math.min(1, dt * 8);
     if (this.leverShake > 0) this.leverShake = Math.max(0, this.leverShake - dt);
-    const sx = this.leverShake > 0 ? (Math.random() - 0.5) * 0.06 : 0;
-    const sy = this.leverShake > 0 ? (Math.random() - 0.5) * 0.05 : 0;
+    const sx = this.leverShake > 0 ? (Math.random() - 0.5) * 0.05 : 0;
+    const sy = this.leverShake > 0 ? (Math.random() - 0.5) * 0.04 : 0;
 
-    const aspect = this.camera.aspect;
-    const camZ = aspect < 0.7 ? 10.6 : 9.4;
-    const camY = aspect < 0.7 ? 4.35 : 4.05;
-    this.camera.position.set(this.panX * 0.55 + sx, camY + sy, camZ);
-    this.camera.lookAt(this.panX, 1.88, 0);
+    this.camera.position.set(this.panX * 0.45 + sx, 6.45 + sy, 9.2);
+    this.camera.lookAt(this.panX, 1.35, -0.8);
 
-    this.benchGroup.position.x = this.panX * 0.55;
+    // Keep Control Tower window & big angled Control Panel aligned with the overseer's seat!
+    this.towerGroup.position.x = this.panX * 0.45;
 
-    // Smooth physical 3D Overclock Lever spring physics
+    // 1. Animate BIG 3D Overclock Lever on left of Control Panel
     this.leverAngle += (this.leverTarget - this.leverAngle) * Math.min(1, dt * 18);
     this.leverPivot.rotation.x = this.leverAngle;
-    const pullAmt = Math.max(0, (this.leverAngle + 0.44) / 1.0);
-    this.leverGripMat.emissive.setHex(this.holdingLever ? 0x8f1a24 : 0x3d090e);
-    this.leverGripMat.emissiveIntensity = this.holdingLever ? 0.85 : 0.25;
+    const pullAmt = Math.max(0, (this.leverAngle + 0.42) / 0.98);
+    this.leverGripMat.emissive.setHex(this.holdingLever ? 0x8f1a24 : 0x470b10);
+    this.leverGripMat.emissiveIntensity = this.holdingLever ? 0.9 : 0.28;
 
     if (this.holdingLever) {
       this.holdAccum += dt;
       if (this.holdAccum >= 0.16) {
         this.holdAccum -= 0.16;
-        const sp = this.projectToScreen(new THREE.Vector3(this.benchGroup.position.x + 0.32, 1.95, 6.15));
-        this.doPulse(sp.x + (Math.random() - 0.5) * 36, sp.y - 20);
+        const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x - 0.34, 4.7, 7.18));
+        this.doPulse(sp.x + (Math.random() - 0.5) * 32, sp.y - 18);
       }
     }
 
@@ -1778,26 +1705,37 @@ class DioramaRenderer {
       this.spawnBeltItem();
     }
 
-    // Subtle realistic 8-bar vacuum-tube meter on the lever console
     const comboRatio = Math.min(1, (eng.combo - 1) / Math.max(0.1, eng.getMaxCombo() - 1));
     const litCount = Math.round(comboRatio * 8);
     for (let i = 0; i < this.leverLeds.length; i++) {
       const m = this.leverLeds[i];
       const on = i < litCount || (this.holdingLever && i === 0);
       const col = i >= 6 ? 0xc9424b : i >= 3 ? 0xd4963f : 0x52b086;
-      m.color.setHex(on ? col : 0x1e2528);
+      m.color.setHex(on ? col : 0x1c2326);
       m.emissive.setHex(col);
-      m.emissiveIntensity = on ? 1.1 : 0.03;
+      m.emissiveIntensity = on ? 1.15 : 0.03;
     }
 
-    // Subtle warm tungsten light response (grounded, never loud neon)
-    this.overclockLight.intensity = frenzy ? 3.8 : 1.9 + comboRatio * 1.6 + pullAmt * 0.9;
-    this.overclockLight.color.setHex(frenzy ? 0xd96848 : 0xd99b4e);
-    this.deskLight.intensity = 2.6 + pullAmt * 1.2;
-    this.breakerLedMat.color.setHex(Math.sin(t * 3.5) > 0 ? 0x4cb888 : 0xc48b3b);
+    // 2. Animate 3D Upgrade Block Push-Buttons (physical press depression + live status LEDs!)
+    const canBuild = MACHINES.some((m, i) => eng.isMachineRevealed(m, i) && eng.credits >= eng.getBulkCost(m.id, 1));
+    const canTech = UPGRADE_TREE.some(u => eng.canBuyUpgrade(u.id));
+    const canReboot = eng.getPendingShards() > 0;
+    const btnReadyMap = { build: canBuild, upgrades: canTech, reboot: canReboot };
 
-    this.cassSpool1.rotation.y += dt * 3.8;
-    this.cassSpool2.rotation.y += dt * 3.8;
+    for (const pb of this.panelButtons) {
+      if (pb.pressTimer > 0) pb.pressTimer = Math.max(0, pb.pressTimer - dt);
+      const depressed = pb.pressTimer > 0 ? 0.025 : 0;
+      pb.cap.position.y = 0.045 - depressed;
+      const ready = !!btnReadyMap[pb.tab];
+      const blink = ready ? (0.75 + Math.sin(t * 5.5) * 0.35) : 0.04;
+      pb.ledMat.color.setHex(ready ? pb.ledCol : 0x1e2528);
+      pb.ledMat.emissiveIntensity = blink;
+      pb.capTopMat.emissiveIntensity = ready ? 0.34 : 0.10;
+    }
+
+    // Lighting warmth response
+    this.overclockLight.intensity = frenzy ? 4.4 : 2.8 + comboRatio * 1.6 + pullAmt * 1.0;
+    this.towerLamp.intensity = 2.8 + pullAmt * 1.1;
 
     this.crtAccum += dt;
     if (this.crtAccum >= 0.14) {
@@ -1805,32 +1743,31 @@ class DioramaRenderer {
       this.updateDeskCRT();
     }
 
-    // Belt tier trim color (matte industrial paint upgrades)
+    // 3. Scroll all 3 parallel conveyor belts & spin rollers!
     const beltTier = eng.hasUpgrade('u_belt_2') ? 2 : eng.hasUpgrade('u_belt_1') ? 1 : 0;
     this.railMat.color.setHex(beltTier === 2 ? 0x9c7b38 : beltTier === 1 ? 0x4a6b60 : 0x455054);
 
-    const beltSpeed = (1.3 + beltTier * 0.48) * (1 + (eng.combo - 1) * 0.32) * (frenzy ? 1.7 : 1);
+    const beltSpeed = (1.35 + beltTier * 0.48) * (1 + (eng.combo - 1) * 0.32) * (frenzy ? 1.7 : 1);
     this.tex.belt.offset.x -= beltSpeed * 0.36 * dt;
     for (const r of this.rollers) r.rotation.z -= beltSpeed * 2.3 * dt;
 
-    // Unlock Truck Dock Bays 2 & 3 automatically as your factory grows!
+    // 4. Unlock Truck Dock Bays 2 & 3 as factory expands!
     const totalOwned = eng.getTotalMachines();
     for (const bay of this.truckBays) {
       const shouldBeActive = totalOwned >= bay.unlockMachines;
       if (shouldBeActive && !bay.active) {
         bay.active = true;
         bay.truck.visible = true;
-        bay.truck.position.x = 4.6;
+        bay.truck.position.x = 5.2;
         bay.state = 'arriving';
       }
-      // Open dock wall shutter when active, keep closed when locked
-      const targetDoorY = bay.active ? 1.85 : 1.02;
+      const targetDoorY = bay.active ? 1.78 : 0.95;
       bay.door.position.y += (targetDoorY - bay.door.position.y) * Math.min(1, dt * 6);
     }
 
-    // Spawn passive belt items
+    // Spawn passive cargo across active conveyor lanes
     if (totalOwned > 0) {
-      const rate = Math.min(4.6, 0.7 + Math.log2(totalOwned + 1) * 0.78) * (frenzy ? 1.45 : 1);
+      const rate = Math.min(5.2, 0.8 + Math.log2(totalOwned + 1) * 0.85) * (frenzy ? 1.45 : 1);
       this.itemSpawnAccum += rate * dt;
       if (this.itemSpawnAccum >= 1) {
         this.itemSpawnAccum -= 1;
@@ -1838,123 +1775,85 @@ class DioramaRenderer {
       }
     }
 
-    // Move gritty 3D items down belt -> route onto Concrete Truck Dock Distribution Track -> load into active docked Truck!
+    // Move gritty 3D items straight down their conveyor lane & into their Docked Truck!
     for (let i = this.beltItems.length - 1; i >= 0; i--) {
       const it = this.beltItems[i];
-      if (it.mesh.position.y > 1.06) {
+      if (it.mesh.position.x > 0.72) {
+        it.mesh.position.y = Math.max(0.55, it.mesh.position.y - 1.1 * dt);
+      } else if (it.mesh.position.y > 0.80) {
         it.vy -= 9.0 * dt;
-        it.mesh.position.y = Math.max(1.06, it.mesh.position.y + it.vy * dt);
+        it.mesh.position.y = Math.max(0.80, it.mesh.position.y + it.vy * dt);
       }
-      it.mesh.position.x += beltSpeed * 0.88 * dt;
+      it.mesh.position.x += beltSpeed * 0.95 * dt;
       it.mesh.rotation.y += it.spin * dt;
 
-      if (it.mesh.position.x >= 0.68) {
-        // Pick an active docked truck bay (round-robin across Docks 1..3!)
-        const dockedBays = this.truckBays.filter(b => b.active && b.state === 'docked');
-        const targetBay = dockedBays.length > 0
-          ? dockedBays[(this.nextDockIdx++) % dockedBays.length]
-          : this.truckBays[0];
-
+      if (it.mesh.position.x >= 1.38) {
+        this.scene.remove(it.mesh);
         this.beltItems.splice(i, 1);
-        this.dockChuteItems.push({
-          mesh: it.mesh,
-          crit: it.crit,
-          bay: targetBay,
-          phase: 'route' // 'route' along dock platform z -> 'load' into truck trailer!
-        });
-      }
-    }
-
-    // Route items along Dock Platform into the target Truck's open rear doors!
-    for (let i = this.dockChuteItems.length - 1; i >= 0; i--) {
-      const di = this.dockChuteItems[i];
-      const bay = di.bay;
-      if (di.phase === 'route') {
-        di.mesh.position.x += (0.82 - di.mesh.position.x) * Math.min(1, dt * 10);
-        di.mesh.position.y += (0.72 - di.mesh.position.y) * Math.min(1, dt * 10);
-        const dz = bay.z - di.mesh.position.z;
-        const step = Math.sign(dz) * Math.min(Math.abs(dz), beltSpeed * 1.45 * dt);
-        di.mesh.position.z += step;
-        if (Math.abs(bay.z - di.mesh.position.z) < 0.05) {
-          di.phase = 'load';
-        }
-      } else {
-        di.mesh.position.x += beltSpeed * 1.35 * dt;
-        di.mesh.position.y = Math.max(0.55, di.mesh.position.y - 0.8 * dt);
-        if (di.mesh.position.x >= 1.24) {
-          this.scene.remove(di.mesh);
-          this.dockChuteItems.splice(i, 1);
-
-          if (bay.active && bay.state === 'docked') {
-            bay.crateCount = Math.min(4, bay.crateCount + 1);
-            for (let c = 0; c < bay.crates.length; c++) {
-              bay.crates[c].visible = c < bay.crateCount;
-            }
-            if (bay.crateCount >= 4) {
-              bay.state = 'closing';
-              bay.timer = 0;
-            }
+        const bay = this.truckBays[it.laneIdx] || this.truckBays[0];
+        if (bay.active && bay.state === 'docked') {
+          bay.crateCount = Math.min(4, bay.crateCount + 1);
+          for (let c = 0; c < bay.crates.length; c++) {
+            bay.crates[c].visible = c < bay.crateCount;
+          }
+          if (bay.crateCount >= 4) {
+            bay.state = 'closing';
+            bay.timer = 0;
           }
         }
       }
     }
 
-    // Animate Grounded 6-Wheeled Cargo Trucks across all 3 Loading Docks!
+    // 5. Animate all 3 Grounded 6-Wheeled Box-Trucks driving in & out of the Truck Docks!
     for (const bay of this.truckBays) {
       if (!bay.active) continue;
 
       if (bay.state === 'docked') {
-        bay.truck.position.x = 1.18;
-        bay.rearDoor.scale.y += (0.10 - bay.rearDoor.scale.y) * Math.min(1, dt * 10);
-        bay.rearDoor.position.y = 0.98 - bay.rearDoor.scale.y * 0.30;
+        bay.truck.position.x = 1.34;
+        bay.rearDoor.scale.y += (0.12 - bay.rearDoor.scale.y) * Math.min(1, dt * 10);
+        bay.rearDoor.position.y = 0.78 - bay.rearDoor.scale.y * 0.22;
         bay.brakeMat.emissiveIntensity = 0.9;
       } else if (bay.state === 'closing') {
         bay.timer += dt;
-        bay.rearDoor.scale.y = Math.min(1, 0.10 + bay.timer * 3.0);
-        bay.rearDoor.position.y = 0.98 - bay.rearDoor.scale.y * 0.30;
-        if (bay.timer >= 0.36) {
+        bay.rearDoor.scale.y = Math.min(1, 0.12 + bay.timer * 3.0);
+        bay.rearDoor.position.y = 0.78 - bay.rearDoor.scale.y * 0.22;
+        if (bay.timer >= 0.34) {
           bay.state = 'departing';
           bay.timer = 0;
           bay.speed = 0;
           bay.brakeMat.emissiveIntensity = 0.1;
-          const tp = this.projectToScreen(new THREE.Vector3(1.75, 1.35, bay.z));
+          const tp = this.projectToScreen(new THREE.Vector3(2.05, 1.35, bay.z));
           this.spawnPopup(tp.x, tp.y, `DOCK 0${bay.idx + 1} SENT`, '#7bc2a4');
         }
       } else if (bay.state === 'departing') {
-        bay.speed = Math.min(3.4, bay.speed + dt * 3.6);
+        bay.speed = Math.min(3.6, bay.speed + dt * 3.8);
         const dx = bay.speed * dt;
         bay.truck.position.x += dx;
         for (const w of bay.wheels) w.rotation.z -= dx / 0.16;
-        if (bay.truck.position.x > 5.4) {
+        if (bay.truck.position.x > 6.2) {
           bay.state = 'arriving';
           bay.crateCount = 0;
           for (const cr of bay.crates) cr.visible = false;
-          bay.truck.position.x = 5.0;
+          bay.truck.position.x = 5.6;
           bay.rearDoor.scale.y = 1.0;
-          bay.rearDoor.position.y = 0.68;
-          bay.speed = 2.4;
+          bay.rearDoor.position.y = 0.56;
         }
       } else if (bay.state === 'arriving') {
-        // Fresh empty truck smoothly backs into the loading dock bay on spinning wheels!
-        const dist = bay.truck.position.x - 1.18;
-        const step = Math.min(dist, Math.max(0.55, dist * 1.9) * dt);
+        const dist = bay.truck.position.x - 1.34;
+        const step = Math.min(dist, Math.max(0.65, dist * 1.9) * dt);
         bay.truck.position.x -= step;
         for (const w of bay.wheels) w.rotation.z += step / 0.16;
-        // Blink rear backup lights while reversing
         bay.brakeMat.emissiveIntensity = Math.sin(t * 14) > 0 ? 1.1 : 0.15;
         if (dist <= 0.04) {
-          bay.truck.position.x = 1.18;
+          bay.truck.position.x = 1.34;
           bay.state = 'docked';
         }
       }
     }
 
-    // Animate 3D Machines
+    // 6. Animate all 8 Factory Floor Machines
     for (const bay of this.bays) {
-      let count = eng.machines[bay.spec.id] || 0;
-      if (bay.spec.altIds) {
-        for (const aid of bay.spec.altIds) count += (eng.machines[aid] || 0);
-      }
+      const count = eng.machines[bay.spec.id] || 0;
       const targetS = count > 0 ? 1 : 0.001;
       bay.builtScale += (targetS - bay.builtScale) * Math.min(1, dt * 8);
 
@@ -1977,7 +1876,7 @@ class DioramaRenderer {
         } else if (bay.spec.kind === 'spinner') {
           bay.animPart.rotation.z += dt * 4.2 * spd;
         } else if (bay.spec.kind === 'press') {
-          bay.animPart.position.y = 1.22 + Math.abs(Math.sin(t * 4.0 * spd)) * 0.22;
+          bay.animPart.position.y = 1.12 + Math.abs(Math.sin(t * 4.0 * spd)) * 0.22;
         } else if (bay.spec.kind === 'vat') {
           bay.animPart.scale.y = 0.95 + Math.sin(t * 3.2) * 0.06;
         } else {
@@ -2001,34 +1900,37 @@ class DioramaRenderer {
       bd.group.visible = hasDrones;
       if (hasDrones) {
         bd.group.position.x += bd.dir * bd.spd * dt;
-        bd.group.position.y = 3.25 + i * 0.35 + Math.sin(t * 4.5 + i) * 0.07;
-        if (bd.group.position.x > 1.8) bd.dir = -1;
-        if (bd.group.position.x < -2.2) bd.dir = 1;
+        bd.group.position.y = 2.75 + i * 0.45 + Math.sin(t * 4.5 + i) * 0.08;
+        if (bd.group.position.x > 2.2) bd.dir = -1;
+        if (bd.group.position.x < -2.4) bd.dir = 1;
       }
     });
 
-    // Sky-barges & Rain
+    // City sky-barges, blinking tower beacons & rain outside hangar windows
+    for (const rb of this.roofBeacons) {
+      rb.mat.color.setHex(Math.sin(t * 2.5 + rb.phase) > 0 ? 0xd93a3e : 0x3b1214);
+    }
     for (const car of this.skyCars) {
       car.mesh.position.x += car.dir * car.speed * dt;
-      if (car.mesh.position.x > 8) car.mesh.position.x = -8;
-      if (car.mesh.position.x < -8) car.mesh.position.x = 8;
+      if (car.mesh.position.x > 11) car.mesh.position.x = -11;
+      if (car.mesh.position.x < -11) car.mesh.position.x = 11;
     }
     const rp = this.rainPoints.geometry.attributes.position.array;
     for (let i = 0; i < rp.length; i += 3) {
-      rp[i + 1] -= dt * 5.2;
-      rp[i] -= dt * 0.35;
-      if (rp[i + 1] < 2.2) {
-        rp[i + 1] = 6.2;
-        rp[i] = (Math.random() - 0.5) * 13;
+      rp[i + 1] -= dt * 6.0;
+      rp[i] -= dt * 0.40;
+      if (rp[i + 1] < 1.8) {
+        rp[i + 1] = 9.5;
+        rp[i] = (Math.random() - 0.5) * 18;
       }
     }
     this.rainPoints.geometry.attributes.position.needsUpdate = true;
 
-    // Golden Glitch Drone
+    // Golden Glitch Drone soaring outside/across hangar windows
     if (eng.goldenDrone) {
       const gd = eng.goldenDrone;
       this.goldenGroup.visible = true;
-      this.goldenGroup.position.set(-2.3 + gd.x * 4.4, 3.15 + Math.sin(t * 5.0) * 0.22, -0.5);
+      this.goldenGroup.position.set(-2.6 + gd.x * 5.2, 3.6 + Math.sin(t * 5.0) * 0.25, -3.5);
       this.goldenGroup.rotation.y = Math.sin(t * 2.2) * 0.28;
     } else {
       this.goldenGroup.visible = false;
@@ -2072,29 +1974,29 @@ class DioramaRenderer {
     const eng = this.engine;
     ctx.textAlign = 'center';
 
-    // Clean, minimal diegetic Lever Combo Readout tucked right below the 3D lever handle (ZERO belt overlap!)
-    const leverBasePos = this.projectToScreen(new THREE.Vector3(this.benchGroup.position.x + 0.32, 1.48, 6.62));
-    if (leverBasePos.y > 140 && leverBasePos.y < h - 66) {
-      const isTutStep0 = eng.tutorialStep === 0;
-      const comboTxt = `${eng.combo.toFixed(1)}×`;
-      const txt = this.holdingLever
-        ? `OVERCLOCK ${comboTxt}`
-        : (isTutStep0 ? '▲ GRAB & HOLD LEVER ▲' : `COMBO ${comboTxt}`);
-      ctx.font = 'bold 10px monospace';
-      const tw = Math.max(96, ctx.measureText(txt).width + 16);
-      const bx = Math.min(w - tw / 2 - 8, Math.max(tw / 2 + 8, leverBasePos.x));
-      const by = Math.min(h - 76, leverBasePos.y);
+    // Clean tutorial prompt over the 3D Overclock Lever only on Step 0 or while actively boosting!
+    if (eng.tutorialStep === 0 || this.holdingLever) {
+      const leverPos = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x - 0.34, 4.92, 7.22));
+      if (leverPos.y > 140 && leverPos.y < h - 75) {
+        const txt = this.holdingLever
+          ? `OVERCLOCK ${eng.combo.toFixed(1)}×`
+          : '▼ PULL & HOLD LEVER ▼';
+        ctx.font = 'bold 10px monospace';
+        const tw = Math.max(114, ctx.measureText(txt).width + 14);
+        const bx = Math.min(w - tw / 2 - 8, Math.max(tw / 2 + 8, leverPos.x));
+        const by = leverPos.y - 16;
 
-      ctx.fillStyle = this.holdingLever ? 'rgba(84, 22, 26, 0.90)' : 'rgba(18, 22, 25, 0.86)';
-      ctx.strokeStyle = this.holdingLever ? '#c9424b' : (isTutStep0 ? '#d9b56c' : '#58666b');
-      ctx.lineWidth = isTutStep0 ? 1.8 : 1.2;
-      ctx.fillRect(bx - tw / 2, by - 10, tw, 20);
-      ctx.strokeRect(bx - tw / 2, by - 10, tw, 20);
-      ctx.fillStyle = this.holdingLever ? '#f2d394' : (isTutStep0 ? '#e8c474' : '#c4d0d4');
-      ctx.fillText(txt, bx, by + 3);
+        ctx.fillStyle = this.holdingLever ? 'rgba(84, 22, 26, 0.92)' : 'rgba(18, 22, 25, 0.90)';
+        ctx.strokeStyle = this.holdingLever ? '#c9424b' : '#d9b56c';
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(bx - tw / 2, by - 10, tw, 20);
+        ctx.strokeRect(bx - tw / 2, by - 10, tw, 20);
+        ctx.fillStyle = this.holdingLever ? '#f2d394' : '#e8c474';
+        ctx.fillText(txt, bx, by + 3);
+      }
     }
 
-    // Golden Glitch Drone targeting reticle
+    // Golden Glitch Drone reticle
     if (eng.goldenDrone && this.goldenGroup.visible) {
       const p = this.projectToScreen(this.goldenGroup.position);
       const pulse = 17 + Math.sin(this.clock * 10) * 2.5;
@@ -2110,7 +2012,7 @@ class DioramaRenderer {
       ctx.fillText('TAP DRONE', p.x, p.y - pulse - 7);
     }
 
-    // Crisp floating +₡ popups
+    // Floating +₡ popups
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const p = this.popups[i];
       p.life -= dt;
