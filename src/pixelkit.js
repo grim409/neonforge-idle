@@ -11,7 +11,7 @@ import * as THREE from '../vendor/three.module.min.js';
 export const TOWER = { W: 9, D: 3.6, H: 2.9, GH: 2.9 };
 
 // ---- Surface patterns (second half lives in the fragment shader) ----
-export const P = { FLAT: 0, PANEL: 1, HAZARD: 2, BELT: 3, GRATE: 4, WINDOWS: 5, FLICKER: 6, SHUTTER: 7, BRICK: 8, SCREEN: 9, GLASS: 10 };
+export const P = { FLAT: 0, PANEL: 1, HAZARD: 2, BELT: 3, GRATE: 4, WINDOWS: 5, FLICKER: 6, SHUTTER: 7, BRICK: 8, SCREEN: 9, TILE: 10, STARS: 11, MELT: 12 };
 
 // ---- 3x5 bitmap font: five octal digits per glyph, top row first ----
 const GLYPHS = {
@@ -236,6 +236,10 @@ void main(){
   else if(p==7){ a*=.62+.5*step(.4,fract(f.y*3.4)); a*=.8+.3*grime; }
   else if(p==8){ vec2 b=f*vec2(1.7,3.6); b.x+=.5*mod(floor(b.y),2.); vec2 g=fract(b); a*=1.-.4*max(step(g.x,.09),step(g.y,.16)); a*=.78+.4*hash(floor(b)); }
   else if(p==9){ vec2 q=floor(f*vec2(9.,9.)); float ln=step(.42,hash(vec2(q.x*.37+floor(q.y),floor(q.y+uT*3.)))); a*=.18+1.1*ln; }
+  else if(p==10){ vec2 g=fract(f*3.), id=floor(f*3.); a*=1.-.34*min(step(g.x,.13)+step(g.y,.13),1.); a*=.92+.14*hash(id)+.3*step(.95,hash(id+3.)); }
+  else if(p==11){ vec2 q=floor(f*18.); float h=hash(q), neb=vnoise(f*1.1+vec2(uT*.05,0.))*.6+vnoise(f*2.7-vec2(0.,uT*.04))*.4;
+    a=a*(.25+1.5*floor(neb*5.+dz)/5.)+vec3(1.,.9,1.)*step(.972,h)*(.55+.75*sin(uT*1.7+h*400.)); }
+  else if(p==12){ float l=vnoise(vec2(f.x*2.2+sin(uT*.4)*.3,f.y*2.6+uT*.9))*.6+vnoise(vec2(f.x*6.,f.y*5.+uT*1.7))*.4; l=floor(l*6.+dz)/6.; a=mix(vec3(.38,.02,.02),vec3(1.,.62,.16),smoothstep(.28,.78,l)); }
   else if(p==0){ a*=.84+.26*grime; }
   vec3 c;
   if(e>0.) c=a*(.35+e*(1.+uSurge*.35))*(1.-.9*dead(w)); else c=a*lightAt(w,n,dz)*2.1;
@@ -262,7 +266,7 @@ export function makeStreetMaterial(uniforms) {
     vertexShader: `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */`
 precision highp float; varying vec3 vW;
-uniform sampler2D uRefl; uniform vec2 uRes; uniform float uReflOn;
+uniform sampler2D uRefl; uniform vec2 uRes; uniform float uReflOn,uGround,uWet;
 ${COMMON}
 ${LIGHTING}
 void main(){
@@ -270,15 +274,18 @@ void main(){
   float g=hash(floor(q*8.)), n=vnoise(q*.9), big=vnoise(q*.33+7.);
   bool walk=w.z<2.75||w.z>7.6;
   vec3 a=walk?vec3(.075,.07,.115):vec3(.034,.033,.058);
-  a*=.72+.5*g;
-  if(walk){ vec2 t=fract(q/vec2(1.1,.8)); a*=1.-.45*max(step(t.x,.06),step(t.y,.08)); }
+  int gk=int(uGround+.5); if(gk==1) a=walk?vec3(.085,.09,.13):vec3(.05,.055,.085); else if(gk==2) a=walk?vec3(.10,.105,.13):vec3(.045,.045,.06); else if(gk==3) a=vec3(.045,.055,.038)*(.6+.9*big);
+  a*=gk==2?.92+.12*g:.72+.5*g;
+  if(gk==1){ vec2 t=fract(q/vec2(1.6,1.2)); a*=1.-.5*max(step(t.x,.05),step(t.y,.06)); vec2 rv=abs(fract(q/vec2(1.6,1.2)+.5)-.5); a+=.05*step(max(rv.x,rv.y),.035); }
+  else if(walk&&gk!=3){ vec2 t=fract(q/(gk==2?vec2(2.2,1.6):vec2(1.1,.8))); a*=1.-.45*max(step(t.x,gk==2?.02:.06),step(t.y,gk==2?.03:.08)); }
   float paint=0.;
-  if(!walk){ paint=step(abs(w.z-5.2),.07)*step(fract(w.x*.28),.55); paint=max(paint,step(abs(w.z-2.98),.05)); paint*=step(.35,g); a=mix(a,vec3(.55,.42,.16),paint*.8); }
+  if(!walk&&gk!=3){ paint=step(abs(w.z-5.2),.07)*step(fract(w.x*.28),.55); paint=max(paint,step(abs(w.z-2.98),.05)); paint*=step(.35,g); a=mix(a,vec3(.55,.42,.16),paint*.8); }
   if(abs(w.z-2.75)<.07||abs(w.z-7.6)<.07) a=vec3(.13,.12,.18);
   vec3 c=a*lightAt(w,vec3(0,1,0),dz)*2.;
   // rain rings
-  float rip=0.; for(int k=0;k<2;k++){ float kk=float(k); vec2 cell=floor(q*1.1+kk*3.7), fr=fract(q*1.1+kk*3.7)-.5; float t=fract(uT*.9+hash(cell+kk)); float r=length(fr*vec2(1.,1.3)); rip+=step(abs(r-t*.45),.03)*(1.-t); }
+  float rip=0.; for(int k=0;k<2;k++){ float kk=float(k); vec2 cell=floor(q*1.1+kk*3.7), fr=fract(q*1.1+kk*3.7)-.5; float t=fract(uT*.9+hash(cell+kk)); float r=length(fr*vec2(1.,1.3)); rip+=step(abs(r-t*.45),.03)*(1.-t)*step(hash(cell+kk+9.),uWet); }
   float wet=smoothstep(.30,.62,n*.6+big*.6)*(walk?.55:1.);
+  wet=gk==2?.62:gk==1?wet*.45:wet*(.55+.45*uWet);
   if(uReflOn>.5){
     float jx=(vnoise(vec2(q.x*1.6,q.y*5.+uT*1.4))-.5)*7.*(1.-wet*.55)+rip*3.;
     vec2 uv=(gl_FragCoord.xy+vec2(floor(jx),floor(rip*4.)))/uRes;
@@ -292,79 +299,12 @@ void main(){
   });
 }
 
-// ---- Sky + three parallax skylines, coloured per district --------------------
-// Skyline textures store data, not colours: R=shade G=light B=hue A=solid.
-function paintSkyline(seed, { w = 512, h = 256, minH, maxH, minW, maxW, lit, signs }) {
-  let s = seed;
-  const rnd = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
-  const data = new Uint8Array(w * h * 4);
-  const put = (x, y, r, g, b) => {
-    if (y < 0 || y >= h) return;
-    const i = (y * w + ((x % w) + w) % w) * 4;
-    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255;
-  };
-  const rect = (x, y, rw, rh, r, g = 0, b = 0) => { for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) put(x + i, y + j, r, g, b); };
-  let x = 0;
-  while (x < w) {
-    const bw = Math.floor(minW + rnd() * (maxW - minW));
-    const bh = Math.floor(minH + Math.pow(rnd(), 1.5) * (maxH - minH));
-    const shade = 90 + Math.floor(rnd() * 70);
-    let ty = 0, tw = bw, tx = x;
-    const tiers = 1 + Math.floor(rnd() * 3);
-    for (let t = 0; t < tiers; t++) {
-      const th = Math.floor(bh / tiers * (t === tiers - 1 ? 1 : 0.8 + rnd() * 0.4));
-      rect(tx, ty, tw, th, shade);
-      rect(tx, ty, 1, th, Math.min(255, shade + 55));            // lit left edge
-      rect(tx + tw - 2, ty, 2, th, Math.max(0, shade - 45));      // shadowed right edge
-      rect(tx, ty + th - 1, tw, 1, Math.min(255, shade + 70));
-      const style = Math.floor(rnd() * 3);
-      for (let wy = ty + 3; wy < ty + th - 3; wy += style === 1 ? 5 : 4) {
-        const rowOn = rnd();
-        for (let wx = tx + 2; wx < tx + tw - 3; wx += style === 2 ? 5 : 3) {
-          if (rnd() < lit * (rowOn > 0.75 ? 2.2 : 0.7)) {
-            const hue = rnd() < 0.74 ? 20 : rnd() < 0.5 ? 120 : 220;
-            const ww = style === 2 ? 3 : 1;
-            for (let q = 0; q < ww; q++) for (let v = 0; v < (style === 1 ? 1 : 2); v++) put(wx + q, wy + v, shade, 90 + Math.floor(rnd() * 100), hue);
-          }
-        }
-      }
-      ty += th; tx += Math.floor(tw * 0.14); tw = Math.max(4, Math.floor(tw * 0.72));
-    }
-    const top = ty;
-    const roof = rnd();
-    if (roof < 0.4) { const mx = tx + Math.floor(tw / 2); rect(mx, top, 1, 6 + Math.floor(rnd() * 16), shade); put(mx, top + 6, shade, 255, 200); }
-    else if (roof < 0.6) { rect(tx + 1, top, 5, 4, shade - 20); rect(tx + 2, top + 4, 3, 1, shade); }
-    else if (roof < 0.75) { for (let k = 0; k < 6; k++) rect(tx + k, top + k, Math.max(1, tw - k * 2), 1, shade - 10); }
-    if (rnd() < signs && bh > 40) {
-      const hue = rnd() < 0.5 ? 200 : rnd() < 0.5 ? 110 : 30;
-      if (rnd() < 0.6) { // vertical blade sign with fake glyphs
-        const sh = 18 + Math.floor(rnd() * 24), sy = Math.floor(bh * 0.3 + rnd() * bh * 0.3), sx = x + bw - 1;
-        rect(sx, sy, 7, sh, 20);
-        for (let gy = sy + 2; gy < sy + sh - 4; gy += 6) for (let a = 0; a < 5; a++) for (let b2 = 0; b2 < 4; b2++) if (rnd() < 0.6) put(sx + 1 + a, gy + b2, 20, 255, hue);
-      } else { // billboard
-        const sw = Math.min(bw - 2, 16 + Math.floor(rnd() * 14)), sh = 10 + Math.floor(rnd() * 8), sy = Math.floor(bh * 0.45), sx = x + 1;
-        rect(sx, sy, sw, sh, 20, 90, hue);
-        for (let a = 0; a < sw - 4; a += 1) if (rnd() < 0.7) put(sx + 2 + a, sy + sh - 4, 20, 255, hue + 20);
-        rect(sx + 2, sy + 2, 5, sh - 7, 20, 230, hue);
-        rect(sx + 9, sy + 2, sw - 12, 1, 20, 200, hue); rect(sx + 9, sy + 4, Math.max(1, sw - 15), 1, 20, 160, hue);
-      }
-    }
-    x += bw + (rnd() < 0.25 ? 2 + Math.floor(rnd() * 5) : 0);
-  }
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.magFilter = tex.minFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
+// ---- Sky + three parallax skylines. The textures come from places.js ----------
 export function makeSky() {
   const u = {
     uT: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uScroll: { value: 0 }, uPanX: { value: 0 }, uBase: { value: 60 },
     uTopC: { value: new THREE.Color() }, uMidC: { value: new THREE.Color() }, uHorC: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uMoonC: { value: new THREE.Color() },
-    uA: { value: paintSkyline(11, { minH: 60, maxH: 190, minW: 16, maxW: 34, lit: 0.13, signs: 0.10 }) },
-    uB: { value: paintSkyline(29, { minH: 44, maxH: 150, minW: 22, maxW: 46, lit: 0.17, signs: 0.5 }) },
-    uC: { value: paintSkyline(73, { minH: 26, maxH: 96, minW: 28, maxW: 60, lit: 0.19, signs: 0.85 }) },
+    uA: { value: null }, uB: { value: null }, uC: { value: null }, uKind: { value: 0 }, uSink: { value: 0 }, uFog: { value: 1 }, uBeams: { value: 1 },
     uMoon: { value: new THREE.Vector3(0.7, 0.74, 30) }, uFlash: { value: 0 }
   };
   const mat = new THREE.ShaderMaterial({
@@ -372,45 +312,81 @@ export function makeSky() {
     vertexShader: 'void main(){ gl_Position=vec4(position.xy,1.,1.); }',
     fragmentShader: /* glsl */`
 precision highp float;
-uniform float uT,uScroll,uPanX,uBase,uFlash; uniform vec2 uRes; uniform vec3 uTopC,uMidC,uHorC,uDeep,uMoonC,uMoon;
+uniform float uT,uScroll,uPanX,uBase,uFlash,uKind,uSink,uFog,uBeams; uniform vec2 uRes; uniform vec3 uTopC,uMidC,uHorC,uDeep,uMoonC,uMoon;
 uniform sampler2D uA,uB,uC;
 ${COMMON}
-vec3 neon(float h){ return h<.2?vec3(1.,.56,.22):h<.32?vec3(1.,.72,.3):h<.6?vec3(.12,.95,.8):vec3(1.,.16,.42); }
+vec3 neon(float h){ return h<.17?vec3(1.,.56,.22):h<.36?vec3(1.,.78,.32):h<.56?vec3(.12,.95,.8):h<.74?vec3(.35,1.,.42):h<.91?vec3(1.,.16,.42):vec3(.72,.86,1.); }
 void layer(inout vec3 col, sampler2D t, vec2 p, float base, vec3 body, vec3 haze, float hz, float glow){
-  float y=p.y-base; if(y>=256.) return; float deep=clamp(-y/90.,0.,1.); if(y<0.) y=mod(y,38.)+4.;   // streets below keep going down
+  base-=uSink*250.; float y=p.y-base; if(y>=256.){ if(uKind<5.5||uKind>6.5) return; y=mod(y,20.)+230.; } float deep=clamp(-y/90.,0.,1.); if(y<0.) y=mod(y,38.)+4.;   // streets below keep going down
   vec4 s=texture2D(t,(vec2(floor(p.x),floor(y))+.5)/vec2(512.,256.)); if(s.a<.5) return;
   float fog=clamp(1.-y/150.,0.,1.); fog=floor(fog*6.+bayer(p))/6.;
-  vec3 c=mix(body*(.35+s.r*1.5),haze*(.7+s.r*.6),clamp(hz+fog*.40,0.,1.));
+  vec3 c=mix(body*(.35+s.r*1.5),haze*(.7+s.r*.6),clamp(hz+fog*.44,0.,1.));
   if(s.g>.02){ float id=hash(floor(p/3.)); float tw=id>.985?step(.5,fract(uT*(.5+id)+id*9.)):1.; c+=neon(s.b)*s.g*glow*tw; }
   col=c*(1.-deep*.6);
 }
+float ball(vec2 q, float R){ float r=length(q); return clamp(dot(normalize(vec3(q/R,sqrt(max(0.,1.-r*r/(R*R))))),normalize(vec3(-.55,.5,.66))),0.,1.); }
+// What hangs over each district. q = from its centre, R = its size
+void heaven(inout vec3 col, vec2 p, float g, float d, int k){
+  vec2 mc=vec2(uMoon.x*uRes.x,uMoon.y*uRes.y-uScroll*.06); float R=uMoon.z; float up=1.-uSink; mc.y-=uSink*uRes.y*.95;
+  if(k==0){ // cracked moon with a broken ring
+    vec2 q=p-mc; float r=length(q); float halo=exp(-max(r-R,0.)/(R*.55)); col+=uMoonC*floor(halo*7.+d)/7.*.24;
+    vec2 rq=mat2(.94,.34,-.34,.94)*q; float ring=abs(length(rq*vec2(1.,4.6))-R*1.75); bool front=rq.y<0.; float on=step(ring,3.2)*step(.16,hash(vec2(floor(atan(rq.y*4.6,rq.x)*22.),3.)));
+    if(on>0.&&!front) col=mix(col,uMoonC*.8,.55);
+    if(r<R){ float crat=vnoise(q*.13+4.)*.6+vnoise(q*.31)*.4; float sh=floor((ball(q,R)*1.1-.22*step(.55,crat))*5.+d)/5.; vec3 m=mix(uMidC*.9,uMoonC,clamp(sh,0.,1.)); float crack=step(abs(q.x*.5+q.y*.8-R*.32+vnoise(q*.2)*9.-4.),1.); col=mix(m,uMidC*.7,crack*.75)*.82; }
+    if(on>0.&&front) col=mix(col,uMoonC*1.1,.8);
+  } else if(k==1){ // harvest moon, huge, with smoke drifting across it
+    R*=1.42; mc.y-=R*.36; vec2 q=p-mc; float r=length(q); float halo=exp(-max(r-R,0.)/(R*.6)); col+=mix(uHorC,uMoonC,.5)*floor(halo*7.+d)/7.*.42;
+    if(r<R){ float crat=vnoise(q*.07+9.)*.65+vnoise(q*.19)*.35; float sh=floor((.62+.3*q.y/R-.24*step(.54,crat))*6.+d)/6.; col=mix(uHorC*.95,uMoonC*1.05,clamp(sh,0.,1.));
+      float band=vnoise(vec2(p.x*.022+uT*.03,p.y*.16+3.)); col=mix(col,uMidC*1.1,.65*floor(smoothstep(.52,.74,band)*3.+d)/3.); }
+  } else if(k==2){ // aurora over a thin crescent
+    for(int i=0;i<3;i++){ float fi=float(i); float w=.50+fi*.13+(vnoise(vec2(p.x*.011+uT*.04+fi*9.,fi*3.+uT*.02))-.5)*.20+(vnoise(vec2(p.x*.045-uT*.06,fi*5.))-.5)*.05; float y=p.y/uRes.y-w; float b=smoothstep(0.,.02,y)*exp(-y*(6.-fi)); b*=.35+.8*vnoise(vec2(p.x*.14+uT*.25*(fi-1.),fi*7.)); b=floor(b*7.+d)/7.; col+=mix(vec3(.10,.95,.72),mix(vec3(.18,.5,1.),vec3(.62,.3,1.),clamp(y*4.,0.,1.)),clamp(y*5.+fi*.2,0.,1.))*b*.36*up; }
+    vec2 q=p-mc; float r=length(q), rr=R*.72; col+=uMoonC*exp(-max(r-rr,0.)/(R*.5))*.10; if(r<rr&&length(q-vec2(rr*.42,rr*.3))>rr*.92) col=uMoonC*1.05;
+  } else if(k==3){ // gas giant, two moons, and a launch every half minute
+    R*=1.3; mc.y-=R*.2; vec2 q=p-mc; float r=length(q); float a=uT*.06; vec2 m1=q-vec2(cos(a)*R*1.75,sin(a)*R*.42), m2=q+vec2(cos(a*.6+1.)*R*2.3,-R*.9);
+    col+=mix(uHorC,uMoonC,.4)*floor(exp(-max(r-R,0.)/(R*.45))*7.+d)/7.*.28; if(sin(a)>0.&&length(m1)<R*.13) col=uMoonC*.8;
+    if(r<R){ float yb=q.y+sin(q.x*.05)*2.; float b=vnoise(vec2(yb*.17,3.))*.7+vnoise(vec2(q.x*.05-uT*.12,yb*.42))*.3; float spot=length((q-vec2(-R*.25,-R*.3))*vec2(1.,2.1)); vec3 m=mix(vec3(.72,.34,.26),uMoonC*1.05,floor(b*6.+d)/6.); m=mix(m,vec3(.85,.22,.2),step(spot,R*.24)*.8); float sh=floor((ball(q,R)*1.15+.05)*5.+d)/5.; col=m*clamp(sh,.10,1.)+uTopC*.5*(1.-sh); }
+    if(sin(a)<=0.&&length(m1)<R*.13) col=uMoonC*(.5+.5*ball(m1,R*.13)); if(length(m2)<R*.09) col=uHorC*(.6+.7*ball(m2,R*.09));
+    float u=fract(uT/28.); if(u<.62){ float ry=uBase+u*u*2.9*uRes.y, rx=floor(uRes.x*.2+u*u*uRes.x*.16); float back=ry-p.y; float px=floor(uRes.x*.2+pow(max(0.,(p.y-uBase)/(2.9*uRes.y)),1.)*uRes.x*.16);
+      if(back>0.){ float w=1.+back*.035; float n=vnoise(vec2(p.x*.4,p.y*.12)); if(abs(p.x-px)<w+n*2.) col+=mix(vec3(1.,.72,.4),uHorC*.7,clamp(back*.02,0.,1.))*floor(exp(-back*.010)*5.+d)/5.*.7*up; } if(abs(p.x-rx)<2.&&abs(back)<3.) col=vec3(1.6,1.4,1.1); }
+    float sT=floor(uT/4.3), su=fract(uT/4.3)*5.; vec2 so=vec2(hash(vec2(sT,1.)),.55+.4*hash(vec2(sT,2.)))*uRes; vec2 sv=p-so-vec2(su,-su*.5)*46.; float al=-dot(sv,vec2(.894,-.447)); if(su<1.4&&al>0.&&al<26.&&abs(dot(sv,vec2(.447,.894)))<.8) col+=vec3(.9,.95,1.2)*(1.-al/26.);
+  } else if(k==4){ // the big striped sun
+    R*=1.5; mc.y-=R*.42; vec2 q=p-mc; float r=length(q); col+=mix(uHorC,uMoonC,.3)*floor(exp(-max(r-R,0.)/(R*.55))*7.+d)/7.*.42;
+    float gap=(R*.34-q.y)/R*5.2; bool cut=q.y<R*.34&&mod(q.y+floor(uT*2.5),9.)<gap; if(r<R&&!cut) col=mix(vec3(.82,.05,.30),vec3(1.,.58,.10),floor(clamp((q.y+R*.9)/(R*1.9),0.,1.)*10.+d)/10.)*.86;
+  } else if(k==5){ // eclipse with a restless corona
+    R*=1.2; vec2 q=p-mc; float r=length(q), an=atan(q.y,q.x); float ray=vnoise(vec2(an*4.5+20.,uT*.22))*.65+vnoise(vec2(an*11.+40.,uT*.4))*.35; float cor=exp(-max(r-R,0.)/(R*(.22+.75*ray*ray))); col+=mix(uHorC,uMoonC,cor)*floor(cor*7.+d)/7.*1.05;
+    if(r<R) col=uTopC*.7+uMidC*.12*vnoise(q*.12); if(abs(r-R)<1.1) col=uMoonC*1.35; vec2 dq=q-vec2(-.68,.74)*R; col+=uMoonC*exp(-length(dq)*.35)*1.4;
+  } else if(k==7){ // black hole
+    R*=.92; vec2 q=p-mc; float r=length(q); vec2 rq=mat2(.95,.31,-.31,.95)*q; float e=length(rq*vec2(1.,4.2)), an=atan(rq.y*4.2,rq.x); col+=mix(uMidC,uMoonC,.35)*exp(-max(r-R,0.)/(R*.9))*.30;
+    float sw=vnoise(vec2(an*3.+e*.06-uT*.55,e*.16))*.6+.5; float dk=smoothstep(R*2.75,R*1.25,e)*step(R*1.12,e)*sw; dk=floor(dk*7.+d)/7.; vec3 dc=mix(vec3(.95,.34,.16),uMoonC*1.35,clamp(dk*1.2,0.,1.))*dk*(1.1-.45*rq.x/(R*2.)); 
+    if(rq.y>0.) col+=dc; float lens=exp(-abs(r-R*1.13)*.55); col+=uMoonC*floor(lens*5.+d)/5.*1.1; if(r<R) col=vec3(.004,.003,.01); if(rq.y<=0.) col=mix(col,dc*1.15,clamp(dk*1.6,0.,1.));
+  }
+}
 void main(){
-  vec2 p=floor(gl_FragCoord.xy); float d=bayer(p);
+  vec2 p=floor(gl_FragCoord.xy); float d=bayer(p); int k=int(uKind+.5);
   float g=clamp((p.y-uBase*.6+uScroll*.05)/(uRes.y*.86),0.,1.);
   g=floor(g*20.+d)/20.;
   vec3 col=g<.40?mix(uHorC*1.12,mix(uHorC,uMidC,.72),g/.40):mix(mix(uHorC,uMidC,.72),uTopC,(g-.40)/.60);
-  // stars
-  float st=fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); if(st>.9975&&g>.4) col+=vec3(.5,.55,.8)*(.35+.65*step(.3,fract(uT*.3+st*77.)))*(g-.3);
-  // giant broken moon + orbital ring
-  vec2 mc=vec2(uMoon.x*uRes.x,uMoon.y*uRes.y-uScroll*.06); float R=uMoon.z; vec2 q=p-mc; float r=length(q);
-  float halo=exp(-max(r-R,0.)/(R*.55)); col+=uMoonC*floor(halo*7.+d)/7.*.24;
-  vec2 rq=mat2(.94,.34,-.34,.94)*q; float ring=abs(length(rq*vec2(1.,4.6))-R*1.75);
-  bool front=rq.y<0.; float ringOn=step(ring,3.2)*step(.16,hash(vec2(floor(atan(rq.y*4.6,rq.x)*22.),3.)));
-  if(ringOn>0.&&!front) col=mix(col,uMoonC*.8,.55);
-  if(r<R){ float crat=vnoise(q*.13+4.)*.6+vnoise(q*.31)*.4; float lit=clamp(dot(normalize(vec3(q/R,sqrt(max(0.,1.-r*r/(R*R))))),normalize(vec3(-.55,.5,.66))),0.,1.);
-    float sh=floor((lit*1.1-.22*step(.55,crat))*5.+d)/5.; vec3 m=mix(uMidC*.9,uMoonC,clamp(sh,0.,1.)); float crack=step(abs(q.x*.5+q.y*.8-R*.32+vnoise(q*.2)*9.-4.),1.); col=mix(m,uMidC*.7,crack*.75)*.82; }
-  if(ringOn>0.&&front) col=mix(col,uMoonC*1.1,.8);
+  if(k!=6){ // stars: a few through the smog, thousands above it
+    float many=k==7?.988:k==3?.994:.9975, low=k==7?.12:.4; float st=fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); if(st>many&&g>low) col+=vec3(.5,.55,.8)*(.35+.65*step(.3,fract(uT*.3+st*77.)))*(g-low+.1)*(k==7?1.3:1.);
+    if(k==7){ float mw=vnoise(vec2(p.x*.02+p.y*.012,p.y*.02-p.x*.02))*.6+vnoise(p*.07)*.4; col+=mix(uHorC,vec3(.6,.2,.7),mw)*floor(smoothstep(.45,.85,mw)*5.+d)/5.*.22; }
+  }
+  heaven(col,p,g,d,k);
   // drifting smog banks
   float cl=vnoise(vec2(p.x*.016+uT*.018,p.y*.055))*.65+vnoise(vec2(p.x*.05-uT*.03,p.y*.12))*.35;
-  cl=floor(smoothstep(.46,.86,cl)*4.+d)/4.; col=mix(col,mix(uHorC,uMidC,.45)*1.12,cl*.5*(1.-g*.6));
+  cl=floor(smoothstep(.46,.86,cl)*4.+d)/4.; col=mix(col,mix(uHorC,uMidC,.45)*1.12,cl*.5*uFog*(1.-g*.6));
+  if(k==6){ // cavern: a shaft of daylight from far above, and a roof of rock
+    float hole=uRes.x*.70; float cone=abs(p.x-hole-(uRes.y-p.y)*.16)/(10.+(uRes.y-p.y)*.17); float ray=smoothstep(1.,.25,cone)*(.55+.45*vnoise(vec2((p.x-(uRes.y-p.y)*.16)*.16,uT*.12))); col+=uMoonC*floor(ray*6.+d)/6.*.30*(.4+.6*p.y/uRes.y);
+    float sx=p.x+uPanX*.3; float drip=pow(vnoise(vec2(sx*.055,1.)),2.4)*uRes.y*.26+pow(vnoise(vec2(sx*.17,5.)),2.)*22.+vnoise(vec2(sx*.5,2.))*4.; float roof=uRes.y*.985-drip*smoothstep(4.,34.,abs(p.x-hole)+4.)+uSink*uRes.y*.4+uScroll*.03;
+    if(p.y>roof){ float in1=p.y-roof; float rk=vnoise(vec2(sx*.09,p.y*.05))*.6+vnoise(vec2(sx*.3,p.y*.2))*.4; col=mix(uDeep*.8,uMidC*.75,floor(rk*5.+d)/5.)*(in1<2.?1.9:1.)*clamp(1.2-in1*.006,.35,1.); if(hash(floor(vec2(sx,p.y)/2.)+7.)>.9945) col=mix(uHorC,uMoonC,.4)*(.7+.6*sin(uT*1.4+p.x)); }
+  }
   float px=p.x-floor(uPanX);
-  layer(col,uA,vec2(px*1.+40.,p.y),uBase+30.-floor(uScroll*.10),mix(uMidC,uHorC,.16)*.62,mix(uMidC,uHorC,.42)*.80,.34,.55);
+  layer(col,uA,vec2(px*1.+40.,p.y),uBase+30.-floor(uScroll*.10),mix(uDeep,uMidC,.62)*.72,mix(uMidC,uHorC,.40)*.74,.16,.70);
   // sky traffic between the skylines
   for(int i=0;i<4;i++){ float fi=float(i); float ly=uBase+66.+fi*27.-floor(uScroll*(.13+.02*fi)); float dir=mod(fi,2.)<.5?1.:-1.;
     if(abs(p.y-ly)<1.){ float tx=p.x*dir-uT*(9.+fi*5.); float c=floor(tx/23.); float f=mod(tx,23.); if(hash(vec2(c,fi))>.45){ if(f>17.&&f<19.) col=dir>0.?vec3(1.,.93,.7):vec3(1.,.2,.2); else if(f>9.&&f<=17.) col+=(dir>0.?vec3(.7,.5,.25):vec3(.6,.1,.14))*(f-9.)/16.; } } }
   layer(col,uB,vec2(px*1.+170.,p.y),uBase+12.-floor(uScroll*.18),mix(uDeep,uMidC,.45)*.85,mix(uMidC,uHorC,.22)*.62,.14,.95);
   // searchlights
-  for(int i=0;i<2;i++){ float fi=float(i); vec2 o=vec2(uRes.x*(.16+.72*fi),uBase-uScroll*.18); vec2 v=p-o; float an=atan(v.x,v.y)-sin(uT*.17+fi*2.4)*.55; if(v.y>0.) col+=uMoonC*step(abs(an),.035)*max(0.,1.-length(v)/(uRes.y*.8))*.10; }
+  for(int i=0;i<2;i++){ float fi=float(i); vec2 o=vec2(uRes.x*(.16+.72*fi),uBase-uScroll*.18); vec2 v=p-o; float an=atan(v.x,v.y)-sin(uT*.17+fi*2.4)*.55; if(v.y>0.) col+=uMoonC*step(abs(an),.035)*max(0.,1.-length(v)/(uRes.y*.8))*.10*uBeams; }
   layer(col,uC,vec2(px*1.+300.,p.y),uBase-10.-floor(uScroll*.30),uDeep*.75,mix(uDeep,uMidC,.6)*.9,.02,1.25);
   col+=uFlash*vec3(.5,.55,.9)*(.35+.65*g);
   gl_FragColor=vec4(col,1.);
@@ -456,8 +432,8 @@ export function makeRain(count, spanX, spanY) {
   g.setAttribute('aS', new THREE.Float32BufferAttribute(seed, 2));
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uT: { value: 0 }, uY: { value: 0 }, uC: { value: new THREE.Color(0x7d8fd0) }, uSpan: { value: spanY } },
-    vertexShader: `attribute vec2 aS; uniform float uT,uY,uSpan; varying float vA; void main(){ vec3 p=position; float v=16.+aS.y*9.; float y=mod(p.y-uT*v-uY,uSpan)+uY; p.y=y+aS.x*(.55+aS.y*.5); p.x+=-y*.09-aS.x*.05; vA=(.20+.5*aS.y)*(1.-aS.x*.7); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+    uniforms: { uT: { value: 0 }, uY: { value: 0 }, uC: { value: new THREE.Color(0x7d8fd0) }, uSpan: { value: spanY }, uAmt: { value: 1 } },
+    vertexShader: `attribute vec2 aS; uniform float uT,uY,uSpan,uAmt; varying float vA; void main(){ vec3 p=position; float v=16.+aS.y*9.; float y=mod(p.y-uT*v-uY,uSpan)+uY; p.y=y+aS.x*(.55+aS.y*.5); p.x+=-y*.09-aS.x*.05; vA=(.20+.5*aS.y)*(1.-aS.x*.7); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(fract(aS.y*17.)>uAmt) gl_Position=vec4(2.,2.,2.,1.); }`,
     fragmentShader: `precision highp float; varying float vA; uniform vec3 uC; void main(){ gl_FragColor=vec4(uC*vA*.55,1.); }`
   });
   const m = new THREE.LineSegments(g, mat);

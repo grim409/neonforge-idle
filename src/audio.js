@@ -13,10 +13,18 @@ class SoundSynth {
   }
   init() {
     if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
+      // 'ambient' lets the player's own podcast keep going, and obeys the silent switch
+      try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (_) {}
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      MUSIC.attach(this.ctx);
+      // Effects sit in front of the music; the limiter catches pile-ups in big fights
+      this.bus = this.ctx.createGain(); this.bus.gain.value = 1.5;
+      const lim = this.ctx.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 8; lim.attack.value = 0.003; lim.release.value = 0.15;
+      this.bus.connect(lim); lim.connect(this.ctx.destination);
     }
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     if (this.ctx && !this.ambStarted) this.startAmbience();
+    if (this.ctx) MUSIC.play();
   }
   ensureNoiseBuf() {
     if (this.noiseBuf || !this.ctx) return this.noiseBuf;
@@ -52,7 +60,7 @@ class SoundSynth {
       rainFilt.frequency.value = 980;
       rainFilt.Q.value = 0.65;
       const rainGain = this.ctx.createGain();
-      rainGain.gain.value = 0.085;
+      rainGain.gain.value = 0.012 + 0.073 * (this.rain ?? 1); this.rainGain = rainGain;
       rainSrc.connect(rainFilt);
       rainFilt.connect(rainGain);
       rainGain.connect(master);
@@ -61,7 +69,7 @@ class SoundSynth {
       // 2. Warm distant Lower-Levels generator hum (56 Hz + subtle 112 Hz harmonic)
       const hum = this.ctx.createOscillator();
       hum.type = 'sine';
-      hum.frequency.value = 56;
+      hum.frequency.value = this.humHz(); this.hum = hum;
       const humGain = this.ctx.createGain();
       humGain.gain.value = 0.055;
       hum.connect(humGain);
@@ -70,7 +78,7 @@ class SoundSynth {
 
       const sub = this.ctx.createOscillator();
       sub.type = 'triangle';
-      sub.frequency.value = 112;
+      sub.frequency.value = this.humHz() * 2; this.humSub = sub;
       const subFilt = this.ctx.createBiquadFilter();
       subFilt.type = 'lowpass';
       subFilt.frequency.value = 190;
@@ -81,6 +89,15 @@ class SoundSynth {
       subGain.connect(master);
       sub.start();
     } catch (_) {}
+  }
+  // The generators hum in the key of the district's music
+  humHz() { const m = MUSIC_ROOTS[(this.place || 0) % MUSIC_ROOTS.length]; return 440 * Math.pow(2, ((m > 40 ? m - 12 : m) - 69) / 12); }
+  // Rain is only heard where it rains
+  setPlace(d, rain) {
+    this.place = d; this.rain = rain;
+    if (this.hum) { const t = this.ctx.currentTime; this.hum.frequency.setTargetAtTime(this.humHz(), t, 0.6); this.humSub.frequency.setTargetAtTime(this.humHz() * 2, t, 0.6); }
+    MUSIC.go(d);
+    if (this.rainGain) this.rainGain.gain.setTargetAtTime(0.012 + 0.073 * rain, this.ctx.currentTime, 0.8);
   }
   toggle() {
     this.enabled = !this.enabled;
@@ -109,7 +126,7 @@ class SoundSynth {
       g.gain.setValueAtTime(vol, now + delay);
       g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
       o.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(this.bus);
       o.start(now + delay);
       o.stop(now + delay + dur);
     };
@@ -127,7 +144,7 @@ class SoundSynth {
       g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
       src.connect(filt);
       filt.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(this.bus);
       src.start(now + delay);
       src.stop(now + delay + dur);
     };
@@ -227,10 +244,11 @@ class SoundSynth {
 }
 window.SFX = new SoundSynth();
 // Phones only allow audio after a touch.
-const unlockAudio = () => { SFX.unlocked = true; if (SFX.enabled) SFX.init(); };
+const wantAudio = () => SFX.enabled || MUSIC.on;
+const unlockAudio = () => { SFX.unlocked = true; if (wantAudio()) SFX.init(); };
 window.addEventListener('pointerdown', unlockAudio, { passive: true });
 window.addEventListener('keydown', unlockAudio);
 document.addEventListener('visibilitychange', () => {
   if (!SFX.ctx) return;
-  if (document.hidden) SFX.ctx.suspend().catch(() => {}); else if (SFX.enabled) SFX.ctx.resume().catch(() => {});
+  if (document.hidden) SFX.ctx.suspend().catch(() => {}); else if (wantAudio()) SFX.ctx.resume().catch(() => {});
 });

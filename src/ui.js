@@ -526,16 +526,17 @@ export class GameUI {
     if (w && !show) w.focusTop();
   }
   showMenu() {
-    const e = this.engine, row = (id, name, on) => `<button class="opt" data-o="${id}"><span>${name}</span><b class="${on ? 'on' : ''}">${on ? 'ON' : 'OFF'}</b></button>`;
+    const e = this.engine, row = (id, name, on, sub = '') => `<button class="opt" data-o="${id}"><span>${name}${sub ? `<small>${sub}</small>` : ''}</span><b class="${on ? 'on' : ''}">${on ? 'ON' : 'OFF'}</b></button>`;
     const auto = e.labLvl('l_auto') > 0 || e.labLvl('l_autostat') > 0;
-    const c = this.modal(`<h2>OPTIONS</h2>${row('sound', 'Sound', SFX.enabled)}${navigator.vibrate ? row('haptic', 'Vibration', this.haptics) : ''}${auto ? row('auto', 'Auto-buy', e.autoBuyEnabled) : ''}
+    const c = this.modal(`<h2>OPTIONS</h2>${row('music', 'Music', MUSIC.on, MUSIC.on && MUSIC.T ? MUSIC.T.name : '')}${row('sound', 'Sound effects', SFX.enabled)}${navigator.vibrate ? row('haptic', 'Vibration', this.haptics) : ''}${auto ? row('auto', 'Auto-buy', e.autoBuyEnabled) : ''}
       <details><summary>How it works</summary><p><b>Hold the lever</b> (or Space) to overclock. Let go in the gold zone for a steam payout. Hold too long and it overheats.</p><p><b>Lines</b> double at levels 10, 25, 50, 100 and up. Tap a floor in the tower to jump to it. Hold a buy button to keep buying.</p><p><b>Raids</b> never stop. Every wave you reach adds 3% income this run. If the shield breaks or nearly does, the raid holds at one wave until the sentry is stronger. Tap <b>PUSH</b> to go on early.</p><p><b>Reboot</b> when income slows down. Ψ adds 5% each, forever. Harder districts pay far more.</p><p><b>Gold couriers</b> cross the sky now and then. Tap them.</p></details>
       <details><summary>Save file</summary><textarea id="sv" rows="3" spellcheck="false" aria-label="Save code"></textarea><div class="m-row"><button class="btn" data-o="export">COPY</button><button class="btn" data-o="import">LOAD</button></div><button class="btn danger" data-o="reset">ERASE EVERYTHING</button></details>
       <button class="btn amber big" data-o="close">RESUME</button>`);
     c.onclick = ev => {
       const b = ev.target.closest('[data-o]'); if (!b) return; const o = b.dataset.o, t = $('#sv');
       if (o === 'close') this.closeModal();
-      else if (o === 'sound') { SFX.toggle(); this.showMenu(); }
+      else if (o === 'sound') { SFX.toggle(); if (SFX.enabled) SFX.init(); this.showMenu(); }
+      else if (o === 'music') { MUSIC.toggle(); if (MUSIC.on) SFX.init(); this.showMenu(); }
       else if (o === 'haptic') { this.haptics = !this.haptics; try { localStorage.setItem('neonforge_haptics', this.haptics ? 'on' : 'off'); } catch (_) {} this.buzz(20); this.showMenu(); }
       else if (o === 'auto') { e.autoBuyEnabled = !e.autoBuyEnabled; this.showMenu(); }
       else if (o === 'export') { t.value = e.exportSaveString(); t.select(); if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => this.toast('Save code copied.', 'gold'), () => this.toast('Select the code and copy it.')); }

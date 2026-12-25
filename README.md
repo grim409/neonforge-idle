@@ -8,7 +8,7 @@ A cyberpunk pixel-art idle game for phones and tablets. You run a smuggler's fac
 - **Hold the lever.** Overclocking multiplies everything. Let go in the gold zone for a steam payout; hold too long and it overheats.
 - **Hold the roof.** Raids never stop. Every wave raises income for the run, and every tenth is a boss. If the shield breaks you drop a few waves and hold there until the sentry is stronger. The sentry itself grows from one small gun to a four-barrel rail battery as you upgrade it.
 - **Think long.** 33 tech upgrades per run, three jobs open at once, permanent labs that research in real time (even while you're away), 37 medals, radio calls and gold couriers.
-- **Reboot.** Trade the run for Ψ, worth +5% income each, forever. Beat enough waves to open harder districts that pay far more.
+- **Reboot.** Trade the run for Ψ, worth +5% income each, forever. Beat enough waves to open harder districts that pay far more. Each of the eight has its own sky, skyline, weather, street and soundtrack.
 
 Controls: touch or mouse. On a keyboard, Space is the lever, 1–5 open the decks and Esc closes them.
 
@@ -29,14 +29,16 @@ python3 -m http.server 8000
 | `src/ui.js`, `src/styles.css` | HUD, decks, lever, tutorial, dialogs |
 | `src/renderer.js` | The tower: camera, floors, raids, trucks, particles |
 | `src/pixelkit.js` | Low-res pixel pipeline: shaders, lighting, dithering, pixel fonts |
-| `src/models.js` | Machines, rooms, drones, vehicles and street, built from code |
+| `src/models.js` | Machines, the eight rooms and their crews, sentry, drones and vehicles, built from code |
+| `src/places.js` | The eight districts: colours, skylines, weather, streets |
 | `src/icons.js`, `src/sprites.js` | UI icons and character portraits |
-| `src/audio.js` | Synthesised sound |
+| `src/audio.js` | Synthesised sound effects |
+| `src/music.js` | The soundtrack, composed live: one track per district, no audio files |
 
 ## Tools
 
 ```
-node tools/check.js                 # engine rules, saves and edge cases
+node tools/check.js                 # engine rules, saves, music, districts and edge cases
 node tools/balance.js active 10     # play 10 simulated hours; also: casual, idle
 ```
 

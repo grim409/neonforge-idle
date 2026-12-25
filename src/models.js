@@ -118,46 +118,137 @@ export const ITEM_MODELS = {
   singularity_core(k, a) { k.box(0, 0, 0, 0.36, 0.08, 0.3, '#7a6430').cyl(0, 0.22, 0, 0.1, 0.16, 'z', '#050409', { seg: 8 }).ring(0, 0.22, 0.04, 0.14, 0.04, 'z', a, { e: 2, seg: 10 }); }
 };
 
-// Room mood per line: wall colour, floor colour, lamp colour
+// Room mood per line: wall colour, floor colour, lamp colour, lamp strength
 export const ROOM = {
-  scrap_bot: ['#3c4c6a', '#5a4648', '#ffc890'], wafer_etcher: ['#33505e', '#465460', '#e8ffe0'],
-  optic_spinner: ['#2c4a5c', '#45405c', '#ffd8d0'], deck_stamper: ['#54385a', '#5a4448', '#ffd498'],
-  synapse_loom: ['#2c4566', '#3c3e62', '#ecd0ff'], drone_foundry: ['#6a4a48', '#4c4658', '#d8ecff'],
-  quantum_forge: ['#38446a', '#4a3a50', '#ffb898'], singularity_core: ['#47326e', '#4a4058', '#ffeab8']
+  scrap_bot: ['#7a4a36', '#5a4238', '#ffb46a', 0.95], wafer_etcher: ['#7fa8a4', '#7d9698', '#dcfff0', 0.8],
+  optic_spinner: ['#2a2444', '#2c2840', '#ff9ad8', 0.74], deck_stamper: ['#8a3a4c', '#5a3444', '#ffc890', 0.8],
+  synapse_loom: ['#2c6a4e', '#3a5a4c', '#a8ffc0', 0.85], drone_foundry: ['#4a5c86', '#3c4660', '#cfe6ff', 1.0],
+  quantum_forge: ['#4a2630', '#3a2228', '#ff7a4a', 0.95], singularity_core: ['#4a2f8a', '#33244e', '#e2b8ff', 0.85]
+};
+
+// ---- Eight rooms, eight workplaces -------------------------------------------
+// A full floor of machines hides most of the back wall, so each room is told
+// apart by what stays in view: the ceiling edge (z = FR), the pillars, the two
+// corners, the light, the crew, and whatever is in the air (see roomLife).
+const FR = 1.5, CEIL = H - SLAB, BZ = -D / 2 + 0.04;
+const hang = (k, x, len, w, col, o) => k.box(x, CEIL - len, FR, w, len, w, col, o);
+const ROOMS = {
+  // A breaker's yard: rusted sheet, chains, a magnet and a heap that never shrinks
+  scrap_bot: {
+    pat: P.SHUTTER, pillar: ['#8a5636', P.HAZARD], belt: '#5c4a40', rail: '#e8a93a',
+    dress(k, a) {
+      k.box(0, CEIL - 0.16, FR, W - 0.4, 0.14, 0.12, '#c98a2c', { p: P.PANEL });
+      for (const [x, n] of [[-3.3, 4], [-1.1, 2], [0.95, 3], [2.5, 2]]) { for (let i = 0; i < n; i++) k.box(x + (i % 2 ? 0.03 : -0.03), CEIL - 0.3 - i * 0.14, FR, 0.09, 0.1, 0.06, i % 2 ? C.light : C.steel); k.box(x, CEIL - 0.34 - n * 0.14, FR, 0.2, 0.07, 0.07, C.light).box(x + 0.09, CEIL - 0.28 - n * 0.14, FR, 0.06, 0.12, 0.07, C.light); }
+      k.box(3.35, CEIL - 0.44, FR, 0.1, 0.3, 0.1, C.steel).cyl(3.35, CEIL - 0.52, FR, 0.36, 0.16, 'y', C.red, { seg: 10 }).box(3.3, CEIL - 0.76, FR, 0.3, 0.18, 0.2, '#9a8a78').box(3.5, CEIL - 0.84, FR, 0.12, 0.2, 0.12, a);
+      const heap = ['#8f95b8', '#a85a3a', '#5f7a7a', '#c98a3c', '#6a6a88', '#8a4a3a'];
+      for (let i = 0; i < 16; i++) { const lay = i < 7 ? 0 : i < 12 ? 1 : i < 15 ? 2 : 3; k.box(-4.0 + ((i * 7) % 5 - 2) * 0.13 * (1 - lay * 0.2), 0.02 + lay * 0.26, -0.9 + ((i * 3) % 4) * 0.4 * (1 - lay * 0.25), 0.34 - lay * 0.03, 0.3, 0.32, heap[i % 6], { p: i % 3 ? 0 : P.PANEL }); }
+      k.ring(-3.72, 0.72, 0.5, 0.26, 0.12, 'z', C.light, { seg: 10 });
+      for (const [y, c] of [[0.3, '#a8443a'], [0.92, '#3f7a78']]) k.cyl(4.05, y, -0.2, 0.3, 0.58, 'y', c, { seg: 10 }).ring(4.05, y, -0.2, 0.31, 0.05, 'y', C.hazard, { seg: 12 });
+      for (const x of [-0.88, 0.88, 2.6]) k.box(x, 0.7, BZ, 0.5, 0.75, 0.05, '#c98a3c').box(x - 0.13, 0.82, BZ + 0.05, 0.08, 0.5, 0.04, C.pale).box(x - 0.13, 1.24, BZ + 0.05, 0.2, 0.1, 0.04, C.pale).box(x + 0.12, 0.82, BZ + 0.05, 0.08, 0.36, 0.04, C.red).box(x + 0.12, 1.14, BZ + 0.05, 0.08, 0.2, 0.04, C.light);
+    }
+  },
+  // A clean room: white tile, strip light, plastic curtains
+  wafer_etcher: {
+    pat: P.TILE, pillar: ['#b4ccc8', P.TILE], belt: '#7f9a9a', rail: '#ffffff', strip: true,
+    dress(k, a) {
+      k.box(0, CEIL - 0.12, FR, W - 0.4, 0.1, 0.2, '#e6f2ee').box(0, CEIL - 0.17, FR, W - 0.8, 0.05, 0.12, '#eafff6', { e: 1.6 });
+      for (const s of [-1, 1]) for (let i = 0; i < 6; i++) k.box(s * (4.18 - i * 0.17), CEIL - 1.0 - (i % 2) * 0.12, FR - 0.05 + (i % 2) * 0.05, 0.11, 0.86 + (i % 2) * 0.12, 0.02, '#8fe8d4', { e: 0.18 });
+      k.box(-0.88, CEIL - 0.72, FR, 1.28, 0.42, 0.06, '#0c2422').text('CLEAN', -0.88 - 0.5, CEIL - 0.37, FR + 0.05, 1 / 18, '#a8ffdc', { e: 2.4, depth: 0.02 }); for (const x of [-1.4, -0.36]) k.box(x, CEIL - 0.3, FR, 0.05, 0.24, 0.05, C.steel);
+      for (const [x, y] of [[-4.05, 0], [-3.95, 0.02]]) k.box(x, y, -0.7, 0.5, 1.5, 0.6, '#c4d8d4', { p: P.PANEL });
+      for (let i = 0; i < 2; i++) k.box(-3.98, 0.25 + i * 0.62, -0.36, 0.34, 0.5, 0.03, '#5de0b8', { e: 0.8 });
+      k.box(4.02, 0, -0.5, 0.56, 1.35, 0.7, '#c4d8d4', { p: P.PANEL }).cyl(3.98, 0.85, -0.12, 0.2, 0.06, 'z', '#1f4a48', { seg: 10 }).ring(3.98, 0.85, -0.08, 0.2, 0.05, 'z', a, { e: 1, seg: 12 }).box(4, 0.2, -0.13, 0.34, 0.14, 0.03, '#1f4a48', { p: P.GRATE });
+    }
+  },
+  // A laser lab: black walls, spools of light, beams through the dark
+  optic_spinner: {
+    pat: P.FLAT, pillar: ['#1c1a30', P.PANEL], belt: '#3a3654', rail: '#ff5fb8',
+    dress(k) {
+      k.box(0, CEIL - 0.14, FR, W - 0.4, 0.12, 0.14, '#15132a').box(0, CEIL - 0.16, FR + 0.08, W - 0.6, 0.03, 0.02, '#ff5fb8', { e: 1.6 });
+      for (const [x, c] of [[-3.1, '#ff5fb8'], [-0.88, '#5de0ff'], [0.88, '#ffd24a'], [3.1, '#ff5fb8']]) k.box(x, CEIL - 0.34, FR, 0.3, 0.22, 0.24, C.steel).box(x, CEIL - 0.42, FR, 0.14, 0.1, 0.14, C.ink).box(x, CEIL - 0.45, FR, 0.1, 0.05, 0.1, c, { e: 2.4 });
+      const spool = (x, y, z, c) => k.cyl(x, y, z, 0.27, 0.34, 'z', c, { e: 0.95, seg: 10 }).cyl(x, y, z + 0.19, 0.31, 0.05, 'z', C.ink, { seg: 10 }).cyl(x, y, z + 0.23, 0.12, 0.04, 'z', c, { e: 1.6, seg: 8 });
+      spool(-4.02, 0.32, 0.1, '#ff5fb8'); spool(-4.0, 0.92, 0, '#5de0ff'); spool(-3.96, 1.5, -0.1, '#ffd24a'); spool(4.02, 0.32, 0.1, '#5de0ff'); spool(4.0, 0.92, 0, '#b98bff');
+      for (const x of [-2.6, 0.9, 2.6]) k.box(x, 0.5, BZ, 0.5, 0.8, 0.05, '#120f24').box(x, 0.56, BZ + 0.04, 0.4, 0.68, 0.02, '#7a3a8a', { e: 0.6, p: P.SCREEN });
+    }
+  },
+  // A backroom arcade that prints cyberdecks: brick, neon, fairy lights
+  deck_stamper: {
+    pat: P.BRICK, pillar: ['#7a3444', P.BRICK], belt: '#5a4450', rail: '#ff4a80',
+    dress(k) {
+      const bulbs = ['#ffd24a', '#ff5a8a', '#5de0ff', '#8dff9a'];
+      for (let i = 0; i < 26; i++) { const x = -4.2 + i * 0.336, sag = 0.12 + Math.pow(Math.sin((i % 13) / 13 * Math.PI), 1) * 0.2; k.box(x, CEIL - sag, FR, 0.34, 0.035, 0.03, C.ink); if (i % 2) k.box(x, CEIL - sag - 0.1, FR, 0.1, 0.1, 0.08, bulbs[(i >> 1) % 4], { e: 2.2, p: i % 4 === 1 ? P.FLICKER : 0 }); }
+      const cab = (x, z, c, scr) => k.box(x, 0, z, 0.54, 0.62, 0.6, c, { p: P.PANEL }).box(x, 0.62, z - 0.1, 0.54, 0.62, 0.4, c).box(x, 0.68, z + 0.12, 0.4, 0.42, 0.03, scr, { e: 1.2, p: P.SCREEN }).box(x, 1.2, z + 0.06, 0.54, 0.18, 0.16, scr, { e: 1.5 }).box(x, 0.54, z + 0.28, 0.44, 0.08, 0.2, C.ink).box(x - 0.1, 0.62, z + 0.3, 0.06, 0.1, 0.06, C.red, { e: 1.4 });
+      cab(-4.02, 0.0, '#3f2f6a', '#5de0ff'); cab(4.02, 0.0, '#6a2f4a', '#ff8ac0');
+      k.box(-0.88, 0.32, BZ, 0.42, 1.5, 0.05, '#1c1230').text('PLAY', -0.88 - 1 / 12, 1.58, BZ + 0.06, 1 / 18, '#ff4a80', { e: 2.2, depth: 0.05, vertical: true }).box(0.88, 0.55, BZ, 0.6, 0.76, 0.04, '#e8c05a').box(0.88, 0.8, BZ + 0.03, 0.4, 0.36, 0.02, '#3f2f6a').box(2.6, 0.6, BZ, 0.56, 0.7, 0.04, '#5de0b8').box(2.6, 0.72, BZ + 0.03, 0.3, 0.3, 0.02, '#ff4a80', { e: 0.5 });
+    }
+  },
+  // A bio-lab gone to jungle: vines, planters, brains in jars
+  synapse_loom: {
+    pat: P.GRATE, pillar: ['#2a6a5a', P.PANEL], belt: '#3a5458', rail: '#5de0b8',
+    dress(k) {
+      const leaf = ['#2f8a5a', '#3fae6a', '#1f6a50'], glow = ['#ff7ad8', '#6ff0dc', '#c9a4ff'];
+      k.box(0, CEIL - 0.1, FR, W - 0.4, 0.1, 0.24, '#1f5a44');
+      for (let i = 0; i < 24; i++) { const x = -4.15 + i * 0.36, n = 1 + ((i * 7) % 5) * ((x > -3.3 && x < 3.3) ? 0.5 : 1); for (let q = 0; q < n; q++) k.box(x + (q % 2 ? 0.05 : -0.03), CEIL - 0.2 - q * 0.13, FR + ((i % 3) - 1) * 0.06, 0.12, 0.13, 0.08, leaf[(i + q) % 3]); if (i % 3 === 0) k.box(x, CEIL - 0.3 - n * 0.13, FR, 0.13, 0.13, 0.12, glow[(i / 3) % 3], { e: 1.9 }); }
+      const jar = (x, z, c) => k.cyl(x, 0.12, z, 0.32, 0.24, 'y', C.steel, { seg: 12 }).cyl(x, 0.72, z, 0.27, 0.96, 'y', '#2a7a7a', { e: 0.4, seg: 12 }).cyl(x, 1.26, z, 0.32, 0.14, 'y', C.steel, { seg: 12 }).box(x, 0.62, z + 0.2, 0.26, 0.22, 0.16, c, { e: 1.2 }).box(x, 0.84, z + 0.2, 0.18, 0.08, 0.14, c, { e: 1.2 }).box(x, 0.42, z + 0.22, 0.05, 0.2, 0.05, c, { e: 0.9 });
+      jar(-4.0, 0.0, '#ff8ac8'); jar(4.0, 0.0, '#ff8ac8'); jar(4.02, -1.1, '#c9a4ff');
+      for (const x of [-2.6, -0.88, 0.88, 2.6]) { k.box(x, 0, BZ + 0.24, 0.5, 0.3, 0.4, '#5a4a3a'); for (let q = 0; q < 5; q++) k.box(x + (q - 2) * 0.1, 0.3, BZ + 0.24, 0.08, 0.4 + ((q * 3) % 4) * 0.16, 0.08, leaf[q % 3]); }
+    }
+  },
+  // A launch bay: hangar doors, a rail of finished drones, runway lights
+  drone_foundry: {
+    pat: P.PANEL, pillar: ['#e0a83a', P.HAZARD], belt: '#4a5674', rail: '#8fd8ff', runway: true,
+    dress(k) {
+      k.box(0, CEIL - 0.14, FR, W - 0.4, 0.12, 0.12, C.pale).box(0, CEIL - 0.18, FR, W - 0.4, 0.05, 0.06, C.steel);
+      for (const x of [-2.63, -0.88, 0.88, 2.63]) { k.box(x, CEIL - 0.32, FR, 0.06, 0.16, 0.06, C.steel).box(x, CEIL - 0.5, FR, 0.3, 0.18, 0.26, '#c3cbe8').box(x, CEIL - 0.44, FR + 0.14, 0.14, 0.07, 0.03, '#5de0ff', { e: 2.2 }); for (const s of [-1, 1]) k.box(x + s * 0.27, CEIL - 0.38, FR, 0.26, 0.04, 0.08, C.steel).box(x + s * 0.38, CEIL - 0.34, FR, 0.26, 0.03, 0.08, '#8f95b8'); }
+      k.box(0, 0, BZ, 6.6, 1.5, 0.05, '#2c3a5c', { p: P.SHUTTER }).box(0, 1.42, BZ + 0.03, 6.8, 0.14, 0.06, C.hazard, { p: P.HAZARD });
+      k.box(-4.02, 0, -0.5, 0.5, 0.9, 0.7, '#54628a', { p: P.PANEL }).box(-4.0, 0.9, -0.5, 0.56, 0.44, 0.6, '#2c3a5c').box(-3.98, 0.98, -0.18, 0.46, 0.28, 0.03, '#8fe0ff', { e: 1.3, p: P.SCREEN }).box(-4.0, 1.34, -0.4, 0.06, 0.3, 0.06, C.pale).box(-4.0, 1.6, -0.4, 0.14, 0.12, 0.14, C.red, { e: 2.2, p: P.FLICKER });
+      for (let i = 0; i < 3; i++) k.box(4.02, i * 0.42, -0.4 + (i % 2) * 0.1, 0.56, 0.4, 0.6, ['#c98a3c', '#54628a', '#c98a3c'][i], { p: P.PANEL }).box(4.02, 0.14 + i * 0.42, -0.08 + (i % 2) * 0.1, 0.2, 0.12, 0.03, C.cream);
+    }
+  },
+  // A reactor hall: basalt, open melt, beacons
+  quantum_forge: {
+    pat: P.PANEL, pillar: ['#5a2a2c', P.PANEL], belt: '#4a3038', rail: '#ff6a3a',
+    dress(k) {
+      k.box(0, CEIL - 0.24, FR, W - 0.4, 0.22, 0.1, '#5c3a3e', { p: P.PANEL });
+      for (const x of [-3.5, -1.75, 0, 1.75, 3.5]) k.box(x, CEIL - 0.3, FR + 0.02, 0.24, 0.28, 0.14, C.hazard, { p: P.HAZARD });
+      for (const x of [-2.63, 2.63]) k.box(x, CEIL - 0.32, FR, 0.3, 0.08, 0.2, C.steel).cyl(x, CEIL - 0.44, FR, 0.13, 0.2, 'y', '#ff3b3b', { e: 2.4, seg: 8 });
+      for (const x of [-0.88, 0.88]) k.cyl(x, CEIL - 0.36, FR, 0.17, 0.08, 'z', C.pale, { seg: 10 }).box(x + 0.04, CEIL - 0.36, FR + 0.05, 0.04, 0.12, 0.02, C.red, { e: 1 });
+      k.box(0, 0.02, BZ + 0.1, W - 0.3, 0.42, 0.1, '#ff6a2a', { e: 1.5, p: P.MELT });
+      for (const s of [-1, 1]) k.box(s * 4.05, 0, -0.9, 0.42, CEIL, 0.3, '#ff6a2a', { e: 1.5, p: P.MELT }).box(s * 4.05, 0.7, -0.72, 0.6, 0.22, 0.12, '#5c3a3e', { p: P.PANEL }).box(s * 4.05, 1.4, -0.72, 0.6, 0.22, 0.12, '#5c3a3e', { p: P.PANEL }).box(s * 4.05, 0, -0.5, 0.66, 0.3, 0.5, '#2a181c');
+    }
+  },
+  // A shrine around a caught star: void walls, gold arches, nothing touches the floor
+  singularity_core: {
+    pat: P.STARS, pillar: ['#caa24a', P.FLAT], belt: '#4a3a70', rail: '#ffd86a',
+    dress(k) {
+      const gold = '#e0b450';
+      for (let i = 0; i < 5; i++) { const x = -3.5 + i * 1.75; k.box(x, CEIL - 0.1, FR, 1.7, 0.1, 0.12, gold); for (const s of [-1, 1]) k.box(x + s * 0.72, CEIL - 0.24, FR, 0.26, 0.14, 0.12, gold).box(x + s * 0.83, CEIL - 0.4, FR, 0.1, 0.18, 0.12, gold); k.box(x, CEIL - 0.22, FR, 0.14, 0.14, 0.12, '#c9a4ff', { e: 2 }).box(x, CEIL - 0.3, FR, 0.07, 0.09, 0.07, '#ffffff', { e: 2 }); }
+      for (const s of [-1, 1]) { k.box(s * 4.0, 0, -0.1, 0.46, 0.2, 0.5, gold).box(s * 4.0, 0.2, -0.1, 0.34, 1.05, 0.36, '#2a1a4a').box(s * 4.0, 1.25, -0.1, 0.22, 0.2, 0.24, gold); for (let q = 0; q < 4; q++) k.box(s * 4.0 + (q % 2 ? 0.05 : -0.04), 0.34 + q * 0.23, 0.1, 0.16, 0.08, 0.03, '#ffd86a', { e: 1.7 }); }
+      k.box(0, 0.24, BZ + 0.03, W - 0.4, 0.07, 0.06, gold).box(0, 1.35, BZ + 0.03, W - 0.4, 0.07, 0.06, gold);
+    }
+  }
 };
 
 // ---- One tower floor ----------------------------------------------------------
-export function buildFloor(k, id, accent, idx) {
-  const [wall, floor] = ROOM[id];
-  const top = H - SLAB;
+export function buildFloor(k, id, accent) {
+  const [wall, floor, lamp] = ROOM[id], R = ROOMS[id], top = CEIL;
   k.box(0, -SLAB, 0, W + 0.3, SLAB, D + 0.2, '#2b2f52', { top: floor });
   k.box(0, -SLAB - 0.05, D / 2 + 0.06, W + 0.1, 0.06, 0.08, accent, { e: 1.5 });
-  k.box(0, 0.001, D / 2 - 0.05, W - 0.4, 0.02, 0.16, C.hazard, { p: P.HAZARD });
-  k.box(0, 0, -D / 2 - 0.1, W, top, 0.2, wall, { p: P.PANEL });
-  k.box(0, 0, -D / 2 + 0.02, W - 0.3, 0.24, 0.06, C.ink).box(0, 0.24, -D / 2 + 0.02, W - 0.3, 0.05, 0.07, accent, { e: 0.35 });
+  if (R.runway) for (let i = 0; i < 9; i++) k.box(-4 + i, 0.001, D / 2 - 0.05, 0.5, 0.03, 0.12, i % 2 ? '#ffffff' : '#ffd24a', { e: 1.2 });
+  else k.box(0, 0.001, D / 2 - 0.05, W - 0.4, 0.02, 0.16, C.hazard, { p: P.HAZARD });
+  k.box(0, 0, -D / 2 - 0.1, W, top, 0.2, wall, { p: R.pat, e: R.pat === P.STARS ? 0.5 : 0 });
+  k.box(0, 0, BZ - 0.02, W - 0.3, 0.24, 0.06, C.ink).box(0, 0.24, BZ - 0.02, W - 0.3, 0.05, 0.07, accent, { e: 0.35 });
   for (const s of [-1, 1]) {
-    k.box(s * (W / 2 + 0.02), 0, -0.1, 0.24, top, D - 0.1, '#3a3a5a', { p: P.PANEL });
-    k.box(s * (W / 2 + 0.02), 0, D / 2 - 0.06, 0.36, top, 0.3, '#54547c', { p: P.PANEL });
-    k.box(s * (W / 2 + 0.02), 0.5, D / 2 + 0.1, 0.12, 0.5, 0.03, s < 0 ? accent : C.warm, { e: 1.1, p: P.FLICKER });
+    k.box(s * (W / 2 + 0.02), 0, -0.1, 0.24, top, D - 0.1, wall, { p: R.pat === P.STARS ? P.FLAT : R.pat });
+    k.box(s * (W / 2 + 0.02), 0, D / 2 - 0.06, 0.36, top, 0.3, R.pillar[0], { p: R.pillar[1] });
+    k.box(s * (W / 2 + 0.02), 0.5, D / 2 + 0.1, 0.12, 0.5, 0.03, s < 0 ? accent : R.rail, { e: 1.1, p: P.FLICKER });
   }
-  // Ceiling: pipes, cable tray, hanging lamps
-  k.cyl(0, top - 0.16, -1.35, 0.1, W - 0.3, 'x', '#7a5a5a', { seg: 8 }).cyl(0, top - 0.44, -1.55, 0.07, W - 0.3, 'x', C.steel, { seg: 6 });
+  // Ceiling lamps: these stay where the shader's light formula expects them
   k.box(0, top - 0.1, -0.5, W - 0.4, 0.08, 0.36, C.ink, { p: P.GRATE });
-  for (const x of [-2.9, 0, 2.9]) {
-    k.box(x, top - 0.2, 0.55, 0.05, 0.2, 0.05, C.ink).box(x, top - 0.32, 0.55, 0.7, 0.12, 0.34, C.ink).box(x, top - 0.36, 0.55, 0.58, 0.05, 0.26, ROOM[id][2], { e: 2.6 });
-  }
-  // Wall dressing, varied per floor so no two rooms repeat
-  const px = [[-3.9, 3.2], [-2.6, 4.0], [-3.6, 2.5], [-0.9, 3.8], [-4.0, 0.9], [-2.6, 2.7], [-3.7, 3.7], [-0.9, 0.9]][idx % 8];
-  const bz = -D / 2 + 0.04;
-  k.box(px[0], 1.1, bz, 0.8, 0.62, 0.08, C.ink).box(px[0], 1.16, bz + 0.05, 0.68, 0.5, 0.03, accent, { e: 0.9, p: P.SCREEN });
-  k.box(px[1], 0.9, bz, 0.72, 0.9, 0.05, idx % 2 ? '#c84a5e' : '#d8a24a').box(px[1], 1.2, bz + 0.03, 0.44, 0.34, 0.03, C.cream).box(px[1], 1.02, bz + 0.03, 0.5, 0.06, 0.03, C.ink);
-  k.cyl(idx % 2 ? 1.7 : -1.75, 1.62, bz + 0.02, 0.36, 0.1, 'z', C.ink, { seg: 12 }).ring(idx % 2 ? 1.7 : -1.75, 1.62, bz + 0.08, 0.34, 0.07, 'z', C.light, { seg: 14 });
-  k.box(idx % 2 ? 1.7 : -1.75, 1.36, bz + 0.09, 0.06, 0.52, 0.03, C.steel).box(idx % 2 ? 1.7 : -1.75, 1.59, bz + 0.09, 0.52, 0.06, 0.03, C.steel);
-  k.box(4.0, 0, -1.4, 0.5, 1.15, 0.45, idx % 3 ? '#3f6a6a' : '#6a4a3f', { p: P.PANEL }).box(4.0, 0.85, -1.16, 0.3, 0.08, 0.03, C.mint, { e: 1.2 });
-  k.box(-4.05, 0, -1.3, 0.55, 0.45, 0.5, '#8a5f3a', { p: P.PANEL }).box(-4.0, 0.45, -1.35, 0.4, 0.36, 0.4, '#a8763f', { p: P.PANEL });
+  for (const x of [-2.9, 0, 2.9]) k.box(x, top - 0.2, 0.55, 0.05, 0.2, 0.05, C.ink).box(x, top - 0.32, 0.55, R.strip ? 2.4 : 0.7, 0.12, 0.34, C.ink).box(x, top - 0.36, 0.55, R.strip ? 2.3 : 0.58, 0.05, 0.26, lamp, { e: 2.6 });
+  R.dress(k, accent);
   // Conveyor across the front
-  k.box(0, 0.3, 1.02, W - 0.35, 0.1, 0.62, '#4a4a66', { p: P.BELT });
-  k.box(0, 0.22, 1.36, W - 0.35, 0.16, 0.06, C.light, { p: P.PANEL }).box(0, 0.22, 0.68, W - 0.35, 0.16, 0.06, C.steel);
+  k.box(0, 0.3, 1.02, W - 0.35, 0.1, 0.62, R.belt, { p: P.BELT });
+  k.box(0, 0.22, 1.36, W - 0.35, 0.16, 0.06, R.rail).box(0, 0.22, 0.68, W - 0.35, 0.16, 0.06, C.steel);
   for (let x = -3.9; x <= 4; x += 1.3) k.box(x, 0, 1.3, 0.12, 0.24, 0.12, C.dark);
 }
 
@@ -305,32 +396,30 @@ export function buildTruck(k, body) {
   k.box(0, 0.2, 0, 2.4, 0.16, 0.8, C.ink);
   for (const x of [-0.8, -0.35, 0.85]) k.cyl(x, 0.2, 0.42, 0.2, 0.16, 'z', '#1c1a2c', { seg: 10 }).cyl(x, 0.2, 0.51, 0.08, 0.03, 'z', C.light, { seg: 6 });
 }
-export function buildStreet(k) {
-  // Lamp posts
-  for (const x of [-5.6, 6.6, -14, 15]) {
-    k.box(x, 0, 2.5, 0.12, 2.9, 0.12, C.steel).box(x + 0.35, 2.84, 2.5, 0.8, 0.09, 0.14, C.steel).box(x + 0.6, 2.76, 2.5, 0.36, 0.09, 0.2, '#ffd08a', { e: 2.6 }).box(x, 0, 2.5, 0.26, 0.26, 0.26, C.dark);
-  }
-  // Noodle cart with lanterns
-  const nx = -7.4;
-  k.box(nx, 0.2, 1.3, 1.8, 0.75, 0.9, '#a8443a', { p: P.PANEL }).box(nx, 0.95, 1.4, 2.0, 0.08, 1.1, '#d8a24a').box(nx, 1.95, 1.4, 2.3, 0.14, 1.4, '#c8384e', { p: P.SHUTTER });
-  for (const s of [-1, 1]) k.box(nx + s * 0.9, 0.95, 1.9, 0.07, 1.05, 0.07, '#6a4a3a').cyl(nx + s * 0.75, 1.7, 2.1, 0.15, 0.26, 'y', '#ff7a4a', { e: 1.5, seg: 8 });
-  k.text('RAMEN', nx - 1.1, 2.66, 1.9, 1 / 9, '#ffd24a', { e: 1.6, depth: 0.06 }).box(nx - 0.3, 1.03, 1.5, 0.36, 0.24, 0.3, C.light).box(nx + 0.35, 1.03, 1.5, 0.3, 0.16, 0.3, C.cream);
-  // Vending machines
-  k.box(5.95, 0, 2.05, 0.62, 1.3, 0.5, '#2f6a8a').box(5.88, 0.5, 2.31, 0.4, 0.66, 0.03, '#8ff0ff', { e: 1.2, p: P.SCREEN }).box(6.6, 0, 1.95, 0.6, 1.24, 0.5, '#a83a5a').box(6.55, 0.5, 2.21, 0.38, 0.6, 0.03, '#ffc0d8', { e: 1.1, p: P.SCREEN });
-  for (const x of [-4.9, 5.2, 9, -10]) k.cyl(x, 0.2, 2.62, 0.11, 0.4, 'y', C.hazard, { seg: 8 }).box(x, 0.36, 2.62, 0.24, 0.07, 0.24, C.red, { e: 0.8 });
-  // Tenements either side fill out wide screens
-  for (const [x, h, w, c] of [[-9.6, 8.6, 4.6, '#4a4070'], [-14.8, 12.2, 4.8, '#3c3a66'], [-20, 7.5, 5, '#4a4070'], [9.8, 6.6, 4.6, '#54406a'], [15, 10.4, 5, '#3c3a66'], [20.6, 13.5, 5, '#4a4070']]) {
-    k.box(x, 0, -3.4, w, h, 2.6, c, { p: P.WINDOWS }).box(x, h, -3.4, w + 0.3, 0.25, 2.9, '#2e2a50').box(x - w * 0.2, h + 0.25, -3.6, 1.1, 0.8, 1, '#3a3560', { p: P.PANEL }).box(x + w * 0.3, h + 0.25, -3, 0.07, 1.6, 0.07, C.steel).box(x + w * 0.3, h + 1.85, -3, 0.14, 0.14, 0.14, C.red, { e: 2, p: P.FLICKER });
-    k.box(x, 1.5, -1.95, w * 0.8, 0.14, 0.5, x < 0 ? C.red : C.mint, { e: 0.8 });
-  }
-  k.text('HOTEL', -11.2, 7.6, -1.95, 0.14, '#ffb84a', { e: 1.5, vertical: true }).text('BAR', 8.4, 5.6, -1.95, 0.17, '#ff4f8a', { e: 1.6 }).text('24H', 13.8, 8.4, -1.95, 0.2, '#35e8d0', { e: 1.4 });
-}
 export function buildPedestrian(k) {
   k.box(0, 0, 0, 0.2, 0.26, 0.16, C.ink).box(0, 0.24, 0, 0.28, 0.32, 0.22, '#8a86a8').box(0, 0.56, 0, 0.2, 0.18, 0.18, '#d8a888').box(0.12, 0.4, 0.08, 0.04, 0.6, 0.04, C.light);
   k.cyl(0.08, 0.98, 0.02, 0.42, 0.18, 'y', '#ffffff', { e: 0.45, seg: 8, r2: 0.06 });
 }
-export function buildWorker(k) {
-  k.box(0, 0.12, 0, 0.3, 0.28, 0.24, C.pale).box(0, 0.4, 0, 0.26, 0.2, 0.22, C.hazard).box(0.02, 0.46, 0.12, 0.18, 0.08, 0.03, '#7ff5e0', { e: 2 }).box(0, 0.6, 0, 0.04, 0.12, 0.04, C.light);
-  k.box(-0.08, 0, 0, 0.09, 0.13, 0.13, C.dark).box(0.08, 0, 0, 0.09, 0.13, 0.13, C.dark).box(-0.19, 0.16, 0.02, 0.08, 0.2, 0.1, C.steel).box(0.19, 0.16, 0.02, 0.08, 0.2, 0.1, C.steel);
+// Every floor has its own crew. No id = the dock hand.
+export function buildWorker(k, id) {
+  const legs = c => k.box(-0.08, 0, 0, 0.09, 0.13, 0.13, c).box(0.08, 0, 0, 0.09, 0.13, 0.13, c), arms = c => k.box(-0.19, 0.16, 0.02, 0.08, 0.2, 0.1, c).box(0.19, 0.16, 0.02, 0.08, 0.2, 0.1, c), body = c => k.box(0, 0.12, 0, 0.3, 0.28, 0.24, c);
+  if (id === 'wafer_etcher') { // sealed white suit, green visor
+    legs('#dfeeea'); arms('#dfeeea'); body('#f0fbf7'); k.box(0, 0.4, 0, 0.32, 0.28, 0.28, '#f0fbf7').box(0, 0.47, 0.14, 0.22, 0.13, 0.03, '#5de0b8', { e: 1.8 }).box(0, 0.16, -0.16, 0.2, 0.26, 0.1, '#8fc8b8');
+  } else if (id === 'optic_spinner') { // black coat, big pink goggles
+    legs('#1c1a30'); arms('#2c2848'); body('#2c2848'); k.box(0, 0.4, 0, 0.24, 0.2, 0.2, '#d8a888').box(0, 0.47, 0.1, 0.28, 0.1, 0.08, '#ff5fb8', { e: 2.4 }).box(0, 0.58, 0, 0.26, 0.06, 0.22, '#1c1a30');
+  } else if (id === 'deck_stamper') { // hoodie and mohawk
+    legs('#2a2440'); arms('#3f8a8a'); body('#3f8a8a'); k.box(0, 0.4, 0, 0.24, 0.2, 0.2, '#d8a070').box(0, 0.6, -0.02, 0.08, 0.16, 0.24, '#ff4a90', { e: 0.8 }).box(0, 0.24, 0.13, 0.14, 0.08, 0.02, '#ffd24a', { e: 1.2 });
+  } else if (id === 'synapse_loom') { // lab coat, violet hair, glowing notes
+    legs('#3a3a60'); arms('#e6e0f4'); body('#e6e0f4'); k.box(0, 0.4, 0, 0.22, 0.18, 0.2, '#c89878').box(0, 0.55, -0.02, 0.28, 0.1, 0.26, '#a05ae0').box(-0.12, 0.36, -0.08, 0.06, 0.22, 0.12, '#a05ae0').box(0.2, 0.26, 0.14, 0.14, 0.16, 0.03, '#6ff0dc', { e: 1.6 });
+  } else if (id === 'drone_foundry') { // marshal with light batons
+    legs('#2c3a5c'); arms('#ff8a3a'); body('#ff8a3a'); k.box(0, 0.22, 0.13, 0.3, 0.05, 0.02, '#fff3c0', { e: 1 }).box(0, 0.4, 0, 0.24, 0.2, 0.2, '#d8a888').box(0, 0.52, 0, 0.3, 0.1, 0.26, '#cfe0ff');
+    for (const s of [-1, 1]) k.box(s * 0.24, 0.34, 0.06, 0.06, 0.26, 0.06, '#ff5a4a', { e: 2.4 });
+  } else if (id === 'quantum_forge') { // silver heat suit, amber visor
+    legs('#8f95b8'); arms('#c3c8dc'); body('#c3c8dc'); k.box(0, 0.4, 0, 0.3, 0.28, 0.26, '#d8dcea').box(0, 0.46, 0.13, 0.2, 0.12, 0.03, '#ffa03a', { e: 2 }).box(0, 0.12, 0.13, 0.2, 0.18, 0.02, '#8a4a3a');
+  } else if (id === 'singularity_core') { // robed keeper with a halo
+    k.box(0, 0, 0, 0.32, 0.18, 0.26, '#5a3a9a').box(0, 0.18, 0, 0.27, 0.22, 0.22, '#6a48b0').box(0, 0.4, 0, 0.24, 0.22, 0.22, '#3a2468').box(0, 0.44, 0.11, 0.13, 0.1, 0.02, '#ffe9a0', { e: 2 }).ring(0, 0.76, 0, 0.17, 0.05, 'y', '#ffd86a', { e: 2.2, seg: 10 });
+  } else { // hard hat (scrap pit and the dock)
+    legs(C.dark); arms(C.steel); body(id ? '#c97a4a' : C.pale); k.box(0, 0.4, 0, 0.26, 0.2, 0.22, id ? '#d8a888' : C.hazard).box(0.02, 0.46, 0.12, 0.18, 0.08, 0.03, '#7ff5e0', { e: 2 }).box(0, 0.58, 0, 0.32, 0.09, 0.28, C.hazard).box(0, 0.67, 0, 0.18, 0.05, 0.18, C.hazard);
+  }
 }
 export function kitGeo(fn, ...args) { const k = new Kit(); fn(k, ...args); return k.geometry(); }

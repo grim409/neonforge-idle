@@ -12,8 +12,9 @@ import {
 } from './pixelkit.js';
 import {
   SLAB, SLOTS, UNIT_LEVELS, MACHINE_MODELS, ITEM_MODELS, ROOM, ENEMY_MODELS, kitGeo, buildFloor, buildDock, buildShaft,
-  buildRoof, buildSign, buildTurretBase, buildTurretHead, buildHalo, barrelLayout, ammoColor, buildCourier, buildTruck, buildStreet, buildPedestrian, buildWorker
+  buildRoof, buildSign, buildTurretBase, buildTurretHead, buildHalo, barrelLayout, ammoColor, buildCourier, buildTruck, buildPedestrian, buildWorker
 } from './models.js';
+import { PLACES, paintPlace, buildStreet, makeAir } from './places.js';
 
 const { W, D, H, GH } = TOWER;
 const K = 18;                                   // art pixels per world unit
@@ -28,21 +29,11 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = t => 1 - Math.pow(1 - t, 3);
 
-// top, mid, horizon, silhouettes, moon, sky light, street glow
-const PALETTES = [
-  ['#0c0a24', '#33205e', '#c4406e', '#1a1236', '#f6cfa4', '#7c7cb4', '#c23a74'],
-  ['#0b0d26', '#40264e', '#e07038', '#1e142c', '#ffdca4', '#8678ac', '#e06a30'],
-  ['#081428', '#1f4670', '#46b4bc', '#0e2036', '#dcf5ff', '#7ea0c0', '#30a4b4'],
-  ['#080e26', '#28357c', '#8a7cf0', '#12173c', '#ece4ff', '#8088cc', '#7466ee'],
-  ['#160b30', '#64208a', '#ff669f', '#26123e', '#ffd0ea', '#9878c4', '#ff559c'],
-  ['#0f0c1a', '#44303e', '#e6ab50', '#201824', '#fff2c8', '#988a9c', '#e4a440'],
-  ['#071712', '#14483a', '#6ccc78', '#0a2018', '#d8ffc8', '#58a88c', '#4cbc66'],
-  ['#0b0c16', '#2f3450', '#a8b8e0', '#141626', '#ffffff', '#94a0d0', '#98aaec']
-];
-
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpE = new THREE.Euler(), tmpP = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
 
 // Thin wrapper: refill an InstancedMesh from scratch every frame
+const CEIL_Y = H - SLAB;
+
 class Batch {
   constructor(geo, mat, max, coloured = false) {
     this.mesh = new THREE.InstancedMesh(geo, mat, max);
@@ -107,10 +98,10 @@ export class TowerRenderer {
     this.sky = makeSky(); this.scene.add(this.sky.mesh);
 
     const sg = new THREE.PlaneGeometry(80, 18); sg.rotateX(-Math.PI / 2); sg.translate(0, 0, 7.1);
-    this.streetU = Object.assign({ uRefl: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uReflOn: { value: 1 } }, this.U);
+    this.streetU = Object.assign({ uRefl: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uReflOn: { value: 1 }, uGround: { value: 0 }, uWet: { value: 1 } }, this.U);
     this.street = new THREE.Mesh(sg, makeStreetMaterial(this.streetU)); this.street.frustumCulled = false;
     this.scene.add(this.street);
-    add(kitGeo(buildStreet)).frustumCulled = false;
+    this.streetSet = add(new THREE.BufferGeometry()); this.streetSet.frustumCulled = false;
     this.dock = add(kitGeo(buildDock));
     add(kitGeo(buildShaft, GH)).position.y = SLAB;
 
@@ -125,21 +116,22 @@ export class TowerRenderer {
     this.cables = add(kitGeo(k => { for (const x of [-3.5, 3.5]) k.box(x, 0, 0, 0.06, 14, 0.06, '#8794c4'); }), this.world); this.cables.visible = false;
 
     const B = (fn, max, coloured, ...a) => { const b = new Batch(kitGeo(fn, ...a), this.mat, max, coloured); this.world.add(b.mesh); return b; };
-    this.workers = B(buildWorker, 40);
+    this.workers = B(buildWorker, 1);
     this.enemies = {}; for (const id in ENEMY_MODELS) this.enemies[id] = B(ENEMY_MODELS[id], id === 'boss' ? 3 : 16, true);
     this.courier = B(buildCourier, 1);
     this.peds = B(buildPedestrian, 7, true);
     this.trucks = ['#5a6ea8', '#4f8a84', '#8a6a9c'].map(c => B(buildTruck, 1, false, c));
     this.traffic = B(k => k.box(0, 0.3, 0, 1.7, 0.4, 0.8, '#ffffff').box(-0.1, 0.7, 0, 0.9, 0.3, 0.7, '#8fd8ff', { e: 0.35 }).box(0.86, 0.42, 0, 0.04, 0.12, 0.7, '#fff3c0', { e: 2.4 }).box(-0.86, 0.42, 0, 0.04, 0.12, 0.7, '#ff3b5c', { e: 2 }).box(0, 0.2, 0, 1.4, 0.08, 0.6, '#5de0ff', { e: 1.2 }), 3, true);
-    this.bits = B(k => k.box(0, -0.5, 0, 1, 1, 1, '#ffffff', { e: 1 }), 220, true);
+    this.bits = B(k => k.box(0, -0.5, 0, 1, 1, 1, '#ffffff', { e: 1 }), 360, true);
     this.cars = B(k => k.box(0, 0, 0, 0.72, 0.08, 0.72, '#c3cbe8'), 24);
     this.liftItems = {}; this.dockItems = {};
 
     this.shield = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), makeShieldMaterial());
     this.shield.scale.set(DOME.x, DOME.y, 3.2); this.scene.add(this.shield);
     const glowGeo = new THREE.PlaneGeometry(2, 2);
-    this.glow = new Batch(glowGeo, makeGlowMaterial(), 60, true); this.scene.add(this.glow.mesh);
+    this.glow = new Batch(glowGeo, makeGlowMaterial(), 90, true); this.scene.add(this.glow.mesh);
     this.rain = makeRain(420, 34, 34); this.scene.add(this.rain);
+    this.air = makeAir(260, 34, 34); this.scene.add(this.air);
 
     this.truckState = DOCK_X.map((x, i) => ({ phase: 'load', t: 6 + i * 4, x, z: 3.95 }));
     this.pedState = Array.from({ length: 7 }, (_, i) => ({ x: -12 + i * 4.1, v: (i % 2 ? 1 : -1) * (0.5 + (i * 37 % 10) / 22), z: 2.2 + (i % 3) * 0.22, c: ['#ff4f8a', '#35e8d0', '#ffc04a', '#8a7cff'][i % 4] }));
@@ -154,8 +146,9 @@ export class TowerRenderer {
     const stat = new THREE.InstancedMesh(kitGeo(k => model.stat(k, machine.color)), this.mat, SLOTS.length);
     const move = new THREE.InstancedMesh(kitGeo(k => model.move(k, machine.color)), this.mat, SLOTS.length);
     const items = new THREE.InstancedMesh(kitGeo(k => ITEM_MODELS[id](k, machine.color)), this.mat, 40);
+    const crew = new Batch(kitGeo(buildWorker, id), this.mat, 4); g.add(crew.mesh);
     for (const m of [stat, move, items]) { m.frustumCulled = false; g.add(m); }
-    return { id, machine, idx, g, stat, move, items, units: 0, y: 0, drop: 0, landed: true, born: this.t, pop: SLOTS.map(() => 1), press: 0, gone: false };
+    return { id, machine, idx, g, stat, move, items, crew, units: 0, y: 0, drop: 0, landed: true, born: this.t, pop: SLOTS.map(() => 1), press: 0, gone: false };
   }
 
   // Keep the building in step with what the player owns
@@ -184,10 +177,25 @@ export class TowerRenderer {
   unitCount(id) { const n = this.engine.machines[id] || 0; return UNIT_LEVELS.filter(l => n >= l).length; }
 
   applyDistrict(instant) {
-    const p = PALETTES[this.engine.district % PALETTES.length];
-    this.palKey = this.engine.district;
-    this.palTarget = p.map(c => new THREE.Color(c));
-    if (instant || !this.pal) this.pal = this.palTarget.map(c => c.clone());
+    const d = this.palKey = this.engine.district % PLACES.length;
+    this.palTarget = PLACES[d].pal.map(c => new THREE.Color(c));
+    if (instant || !this.pal) { this.pal = this.palTarget.map(c => c.clone()); this.sink = 0; if (this.place !== d) this.setPlace(d); }
+  }
+  // Swap the skyline, sky, weather and street for another district's
+  setPlace(d) {
+    const p = PLACES[d], s = this.sky.u, tex = paintPlace(d), old = this.streetSet.geometry; this.place = d;
+    [s.uA, s.uB, s.uC].forEach((u, i) => { if (u.value) u.value.dispose(); u.value = tex[i]; });
+    s.uKind.value = d; s.uFog.value = p.fog; s.uBeams.value = p.beams;
+    this.streetSet.geometry = kitGeo(buildStreet, d); old.dispose(); this.streetU.uGround.value = p.ground; this.streetU.uWet.value = p.rain;
+    this.rain.material.uniforms.uAmt.value = p.rain; this.rain.visible = p.rain > 0; this.air.material.uniforms.uKind.value = p.air; this.air.visible = p.air > 0;
+    SFX.setPlace(d, p.rain);
+  }
+  // Travelling: the old city and its moon sink out of sight, the new ones rise
+  stepPlace(dt) {
+    const to = this.cine && this.cine.phase === 'dark' ? this.place : this.engine.district % PLACES.length;
+    if (to !== this.place) { this.sink = Math.min(1, (this.sink || 0) + dt * 1.9); if (this.sink >= 1 && !this.ghost) this.setPlace(to); }
+    else if (this.sink > 0) this.sink = Math.max(0, this.sink - dt * 0.75);
+    const k = this.sink || 0; this.sky.u.uSink.value = this.place === to ? k * k * k : k * k;
   }
 
   // ==== Post-processing ======================================================
@@ -237,7 +245,7 @@ export class TowerRenderer {
   }
   visibleUnits() { const i = this.insetNow || this.insets; return Math.max(5, (this.ah * this.px - i.top - i.bottom) / this.px / K); }
   // Open sky kept above the dome, so raids are always fought on screen
-  skyRoom() { return clamp((this.visibleUnits() - 9.5) * 0.42, 1.1, 3.6); }
+  skyRoom() { return clamp((this.visibleUnits() - 9) * 0.5, 1.2, 4.4); }
   maxScroll() { return Math.max(0, v2(this.roofY + DOME.y + this.skyRoom(), 0) - V_MIN - this.visibleUnits()); }
   focusTop() { this.scrollTarget = this.maxScroll(); this.follow = true; }
   focusStreet() { this.scrollTarget = 0; this.follow = false; }
@@ -429,7 +437,7 @@ export class TowerRenderer {
     const at = Math.max(0.6, y + H * 0.8);
     for (const s of [-1, 1]) this.burst(s * 2.9, at, 1.5, 6, '#ffe6b0', 5);
     this.light(0, at, 2.4, 6, '#fff0d0', 2.6, 0.16); this.shake = Math.max(this.shake, 0.1);
-    if (i === 0) this.dome = 0;
+    if (i === 0) { this.dome = 0; MUSIC.hold(); }
     this.scrollTarget = clamp(v2(y, 0) - V_MIN - this.visibleUnits() * 0.5, 0, this.maxScroll());
     SFX.play('power_off');
   }
@@ -439,13 +447,13 @@ export class TowerRenderer {
     this.floorOrder = []; this.roofY = this.roofTarget = GH; this.roofLift = 0; this.parts.length = 0;
     this.U.uDark.value = 0; this.flash = 1.1; this.shake = 0.35; this.applyDistrict(false); this.palRush = 1;
     this.scrollTarget = null; this.follow = true; this.syncFloors(); this.setSentry(this.engine.getSentryLook());
-    SFX.play('rise');
+    SFX.play('rise'); MUSIC.go(this.engine.district, 0.7);
   }
   endCine() { const c = this.cine; this.cine = null; this.U.uDark.value = 999; this.palRush = 0; if (c && c.done) c.done(); }
   skipReboot() {
     if (!this.cine) return; if (this.cine.phase !== 'rise') this.reborn();
     for (const f of this.floorOrder) { f.landed = true; f.drop = 0; f.y = f.ty; }
-    this.roofY = this.roofTarget; this.roofLift = 0; this.dome = 1; this.pal = this.palTarget.map(c => c.clone()); this.endCine();
+    this.roofY = this.roofTarget; this.roofLift = 0; this.dome = 1; this.applyDistrict(true); this.endCine();
   }
 
   // ==== Frame ================================================================
@@ -456,6 +464,7 @@ export class TowerRenderer {
     if (!ghost && this.floors.size !== MACHINES.filter(m => (en.machines[m.id] || 0) > 0).length) this.syncFloors();
     this.consumeFx();
     this.stepCine(dt);
+    this.stepPlace(dt);
     this.stepCamera(dt);
     this.stepFloors(dt);
     this.stepRoof(dt);
@@ -492,8 +501,8 @@ export class TowerRenderer {
     this.sky.u.uBase.value = Math.round(botPx + (v2(0, -1.8) - V_MIN) * K);
     this.sky.u.uScroll.value = this.scroll * K;
     this.sky.u.uMoon.value.x = (this.aw / 2 + (i.left - i.right) / 2 / this.px + this.aw * 0.24) / this.aw;
-    this.sky.u.uMoon.value.y = clamp(1 - (i.top / this.px + 44) / this.ah, 0.5, 0.9);
-    this.rain.material.uniforms.uY.value = this.camV - 17;
+    this.sky.u.uMoon.value.y = clamp(1 - (i.top / this.px + this.sky.u.uMoon.value.z * 1.12 + 4) / this.ah, 0.5, 0.94);
+    this.rain.material.uniforms.uY.value = this.air.material.uniforms.uY.value = this.camV - 17;
   }
 
   stepFloors(dt) {
@@ -537,12 +546,13 @@ export class TowerRenderer {
       }
       f.items.count = n; f.items.instanceMatrix.needsUpdate = true;
       // Shift workers patrol the front of the floor
-      const w = Math.min(3, 1 + Math.floor(units / 2));
+      const w = Math.min(3, 1 + Math.floor(units / 2)), glide = f.id === 'singularity_core'; f.crew.begin();
       for (let i = 0; i < w && f.landed && !f.dark; i++) {
         const per = 9 + i * 3.7 + slot, u = ((t + i * 5 + slot * 2.3) % per) / per, tri = u < 0.5 ? u * 2 : 2 - u * 2, pause = Math.sin(t * 0.8 + i + slot) > 0.55;
         const x = -3.6 + tri * 7.2;
-        this.workers.add(x, f.y + (pause ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.07), 1.62, { ry: pause ? 0 : (u < 0.5 ? 1 : -1) * 0.7 });
+        f.crew.add(x, glide ? 0.1 + Math.sin(t * 1.6 + i * 2) * 0.05 : pause ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.07, 1.62, { ry: pause ? 0 : (u < 0.5 ? 1 : -1) * 0.7 });
       }
+      f.crew.end();
     });
     if (!fold) this.workers.add(-1.6 + Math.sin(t * 0.5) * 2.2, 0.14 + Math.abs(Math.sin(t * 8)) * 0.06, 1.5, { ry: Math.cos(t * 0.5) > 0 ? 0.7 : -0.7 });
     this.workers.end();
@@ -705,12 +715,47 @@ export class TowerRenderer {
     // Lamp halos and signage bloom
     const alarm = this.alarm > 0.5;
     for (const f of this.floorOrder) if (!f.dark) for (const x of [-2.9, 0, 2.9]) this.glow.add(x, f.g.position.y + H - SLAB - 0.34, 1.0, { sx: 1.5, sy: 0.8, color: alarm ? '#ff2a3c' : ROOM[f.id][2], gain: alarm ? 0.3 : 0.16 });
+    for (const f of this.floorOrder) if (f.shown !== false && f.landed && !f.dark && !this.alarm) this.roomLife(f, t);
     if (en.goldenDrone && this.courierAt) this.glow.add(this.courierAt[0], this.courierAt[1], 2, { s: 1.7, color: '#ffc040', gain: 0.55 });
     for (const s of this.truckState) if (s.phase !== 'load') this.glow.add(s.x + 1.9, 0.4, s.z, { sx: 1.3, sy: 0.4, color: '#ffe6a0', gain: 0.5 });
     // Boiler: roof vents steam as pressure climbs, and roar on a vent
     const heat = en.boilerPsi / 100;
     if (Math.random() < dt * (3 + heat * 26)) this.parts.push({ x: -2.4 + Math.random() * 0.2, y: this.roof.position.y + 0.7, z: 0.8, vx: 0.4 + Math.random() * 0.5, vy: 1.4 + heat * 2.5, g: -0.4, life: 1.1, age: 0, s: 0.12 + heat * 0.12, c: heat > 0.62 ? '#ffb48a' : '#5a5f8c' });
     this.bits.end(); this.glow.end();
+  }
+  // What is in the air of each room. Everything here is a function of time, so
+  // nothing is stored and a floor that is off screen costs nothing.
+  roomLife(f, t) {
+    const y = f.g.position.y, bit = (x, by, z, o) => this.bits.add(x, y + by, z, o), glow = (x, by, o) => this.glow.add(x, y + by, 0.6, o), cyc = (v, n) => ((v % n) + n) % n;
+    const rnd = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+    if (f.id === 'scrap_bot') { // a cutter throws sparks off the heap, then stops for breath
+      const on = cyc(t, 3.4) < 2.1;
+      if (on) { glow(-3.6, 1.0, { s: 0.55 + rnd(Math.floor(t * 20)) * 0.4, color: '#ffb45a', gain: 0.55 }); bit(-3.6, 1.0, 1.2, { s: 0.16, color: '#fff3c0', gain: 2.5 }); }
+      for (let i = 0; i < 12; i++) { const u = cyc(t * 1.5 + i / 12, 1), born = cyc(t - u / 1.5, 3.4), k = Math.floor(t * 1.5 + i / 12) * 13 + i; if (born < 2.1) bit(-3.6 + (0.3 + rnd(k) * 1.7) * u, 1.0 + (0.5 + rnd(k + 5) * 1.1) * u - 2.3 * u * u, 1.45, { s: 0.09 * (1.2 - u), color: u < 0.4 ? '#ffe9a0' : '#ff7a2a', gain: 2.2 }); }
+    } else if (f.id === 'wafer_etcher') { // inspection light sweeps the line
+      const x = Math.sin(t * 0.7) * 3.9; bit(x, 1.15, 1.3, { sx: 0.06, sy: 1.6, sz: 0.04, color: '#8dffcf', gain: 1.3 }); glow(x, 0.7, { sx: 0.5, sy: 1.2, color: '#5dffc0', gain: 0.5 });
+    } else if (f.id === 'optic_spinner') { // beams from the ceiling emitters rake the floor
+      [[-3.1, '#ff5fb8'], [-0.88, '#5de0ff'], [0.88, '#ffd24a'], [3.1, '#ff5fb8']].forEach(([x, c], i) => {
+        const a = Math.sin(t * (0.5 + i * 0.13) + i * 1.9) * 0.75, len = 1.62 / Math.cos(a), top = CEIL_Y - 0.45;
+        bit(x + Math.sin(a) * len / 2, top - 0.81, 1.5, { sx: 0.05, sy: len, sz: 0.04, rz: a, color: c, gain: 1.5 }); glow(x + Math.sin(a) * len, top - 1.6, { s: 0.42, color: c, gain: 0.9 });
+      });
+    } else if (f.id === 'deck_stamper') { // the arcade's mirror ball
+      const cols = ['#ff4a80', '#5de0ff', '#ffd24a', '#8dff9a'];
+      for (let i = 0; i < 8; i++) { const u = cyc(t * 0.16 + i / 8, 1); bit(-4 + u * 8, 0.62 + Math.sin(u * 9 + i) * 0.35 + 0.5, -1.62, { sx: 0.24, sy: 0.24, sz: 0.03, color: cols[(i + Math.floor(t * 2)) % 4], gain: 0.9 }); }
+      glow(-4.02, 0.95, { s: 0.7, color: '#5de0ff', gain: 0.35 + 0.15 * Math.sin(t * 7) }); glow(4.02, 0.95, { s: 0.7, color: '#ff8ac0', gain: 0.35 + 0.15 * Math.sin(t * 6) });
+    } else if (f.id === 'synapse_loom') { // pollen that glows
+      for (let i = 0; i < 12; i++) { const a = t * (0.22 + rnd(i) * 0.2) + i * 5; bit(-3.9 + i * 0.71 + Math.sin(a) * 0.5, 1.15 + Math.sin(a * 1.7 + i) * 0.75, 1.2 + Math.cos(a) * 0.4, { s: 0.085, color: i % 3 ? '#8dffd8' : '#ff9ae0', gain: 0.9 + 1.2 * Math.max(0, Math.sin(t * 1.3 + i * 2.1)) }); }
+    } else if (f.id === 'drone_foundry') { // test flights down the room
+      for (let i = 0; i < 2; i++) { const u = cyc(t * (0.11 + i * 0.03) + i * 0.47, 1), dir = i ? -1 : 1, x = dir * (-4 + u * 8), by = 1.32 + Math.sin(t * 2.4 + i * 3) * 0.1 + i * 0.22;
+        bit(x, by, 1.35, { sx: 0.3, sy: 0.14, sz: 0.2, color: '#c3cbe8', gain: 0.7 }); for (const s of [-1, 1]) bit(x + s * 0.24, by + 0.1, 1.35, { sx: 0.24 * (0.5 + 0.5 * Math.abs(Math.sin(t * 30 + s))), sy: 0.045, sz: 0.06, color: '#8fd8ff', gain: 1 });
+        const lit = Math.sin(t * 8 + i) > 0; bit(x + dir * 0.13, by, 1.46, { s: 0.07, color: lit ? '#ff5a4a' : '#5de0ff', gain: 2.2 }); glow(x, by - 0.5, { sx: 0.45, sy: 0.6, color: '#8fd8ff', gain: 0.3 }); }
+    } else if (f.id === 'quantum_forge') { // embers and furnace glow
+      for (const s of [-1, 1]) glow(s * 4.05, 1.0, { sx: 0.9, sy: 1.8, color: '#ff5a1a', gain: 0.5 + 0.12 * Math.sin(t * 5 + s) });
+      for (let i = 0; i < 14; i++) { const u = cyc(t * (0.2 + rnd(i) * 0.16) + rnd(i + 9), 1), x = -4.1 + rnd(i + 3) * 8.2; bit(x + Math.sin(t * 1.7 + i) * 0.18, 0.2 + u * 2.1, 1.3, { s: 0.09 * (1.15 - u), color: u < 0.5 ? '#ffc04a' : '#ff5a2a', gain: 2.1 * (1 - u * 0.6) }); }
+    } else if (f.id === 'singularity_core') { // loose things drift, and dust falls inward
+      for (let i = 0; i < 5; i++) bit(-3.5 + i * 1.75 + Math.sin(t * 0.3 + i) * 0.14, 1.75 + Math.sin(t * 0.8 + i * 1.7) * 0.14, 1.3, { s: 0.15, rz: t * 0.6 + i, rx: t * 0.4, color: i % 2 ? '#caa24a' : '#8a6ad0', gain: 0.75 });
+      for (let i = 0; i < 12; i++) { const c = -1.75 + (i % 3) * 1.75, u = cyc(t * 0.35 + i / 12, 1), r = (1 - u) * 1.05, a = i * 2.4 + u * 5; bit(c + Math.cos(a) * r, 1.05 + Math.sin(a) * r * 0.7, 0.5, { s: 0.06, color: '#ffe9ff', gain: 0.6 + u * 1.8 }); }
+    }
   }
   steamBlast() {
     this.flash = Math.max(this.flash, 0.5);
@@ -725,7 +770,7 @@ export class TowerRenderer {
     const s = this.sky.u; s.uTopC.value.copy(this.pal[0]); s.uMidC.value.copy(this.pal[1]); s.uHorC.value.copy(this.pal[2]); s.uDeep.value.copy(this.pal[3]); s.uMoonC.value.copy(this.pal[4]);
     U.uSkyLight.value.copy(this.pal[5]); U.uStreetGlow.value.copy(this.pal[6]);
     // Distant lightning, rare and brief
-    this.boltIn = (this.boltIn ?? 14) - dt; if (this.boltIn <= 0) { this.bolt = 1; this.boltIn = 16 + Math.random() * 26; }
+    this.boltIn = (this.boltIn ?? 14) - dt; if (this.boltIn <= 0) { this.bolt = 1; this.boltIn = 16 + Math.random() * 26; if (PLACES[this.place].rain < 0.5) this.bolt = 0; }
     this.bolt = Math.max(0, (this.bolt || 0) - dt * 2.6); s.uFlash.value = this.bolt > 0 && Math.sin(this.bolt * 23) > -0.2 ? this.bolt * 0.35 : 0; s.uT.value = t;
     U.uT.value = t; U.uBelt.value = this.beltT; U.uTop.value = this.roof.position.y - SLAB - 0.02;
     this.surge = lerp(this.surge, en.frenzyTimer > 0 ? 1 : en.leverHeld ? 0.45 : 0, 1 - Math.exp(-dt * 6)); U.uSurge.value = this.surge;
@@ -748,7 +793,9 @@ export class TowerRenderer {
       L.age += dt; const u = 1 - L.age / L.life; U.uDL.value[i].set(L.x, L.y, L.z, u > 0 ? L.r : 0); U.uDC.value[i].set(L.color).multiplyScalar(Math.max(0, u) * L.gain);
     }
     this.lights = this.lights.filter(L => L.age < L.life);
-    this.rain.material.uniforms.uT.value = t;
+    // The band listens to the game, a few times a second
+    if ((this.earIn = (this.earIn || 0) - dt) <= 0) { this.earIn = 0.25; MUSIC.mood({ energy: en.frenzyTimer > 0 ? 1 : en.leverHeld ? 0.35 : 0, boss: !this.cine && en.enemies.some(e => e.type === 'boss') ? 1 : 0, hush: down ? 1 : 0 }); }
+    this.rain.material.uniforms.uT.value = this.air.material.uniforms.uT.value = t;
     this.hurt = Math.max(0, this.hurt - dt * 1.3); this.flash = Math.max(0, this.flash - dt * 1.8);
     const c = this.comp.uniforms; c.uT.value = t; c.uSurge.value = this.surge; c.uFlash.value = this.flash;
     c.uHurt.value = Math.max(this.hurt, down ? Math.min(1, en.lockdown) * (0.3 + 0.2 * Math.sin(t * 6)) : 0);
@@ -760,7 +807,7 @@ export class TowerRenderer {
     this.street.visible = streetOn; this.streetU.uReflOn.value = streetOn ? 1 : 0;
     if (streetOn) {
       // Mirror pass: the same world, upside down, seen only through puddles
-      const hide = [this.sky.mesh, this.street, this.shield, this.glow.mesh, this.rain], was = hide.map(o => o.visible);
+      const hide = [this.sky.mesh, this.street, this.shield, this.glow.mesh, this.rain, this.air], was = hide.map(o => o.visible);
       hide.forEach(o => { o.visible = false; });
       this.floorOrder.forEach((f, i) => { f.g.visible = i < 2; });
       this.world.scale.y = -1; this.U.uMirror.value = -1;

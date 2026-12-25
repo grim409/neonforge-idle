@@ -1,9 +1,9 @@
 // Headless sanity checks for the engine: node tools/check.js
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const store = {};
-const ctx = vm.createContext({ console, Math, Date, JSON, btoa, atob, escape, unescape, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } } });
+const ctx = vm.createContext({ window: {}, setTimeout, clearTimeout, setInterval, clearInterval, console, Math, Date, JSON, btoa, atob, escape, unescape, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } } });
 const load = f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f });
-load('data.js'); load('engine.js');
+load('data.js'); load('music.js'); load('engine.js');
 const make = () => vm.runInContext('new GameEngine()', ctx);
 const run = (e, secs) => { for (let i = 0; i < secs * 10; i++) e.step(0.1); };
 const tests = {
@@ -57,8 +57,28 @@ const tests = {
     vm.runInContext('globalThis.CS=CORE_STATS; globalThis.UT=UPGRADE_TREE', ctx); for (const c of ctx.CS) e.coreStats[c.id] = c.maxLevel; for (const u of ctx.UT) e.upgrades[u.id] = true; e.dirty = true;
     k = e.getSentryLook(); assert.equal(k.mark, 1 + P.reduce((n, p) => n + p.steps.length, 0), 'every step can be reached'); assert.equal(k.next, null);
   },
+  'every district has a tune, and every bar of it can be played'() {
+    // A stand-in for the browser's audio: accepts any wiring, and rejects bad numbers
+    const num = v => { assert(Number.isFinite(v), 'bad number sent to audio'); return v; }, param = () => ({ value: 1, setValueAtTime: (v, t) => { num(v); num(t); }, linearRampToValueAtTime: (v, t) => { num(v); num(t); }, exponentialRampToValueAtTime: (v, t) => { assert(num(v) > 0); num(t); }, setTargetAtTime: (v, t, k) => { num(v); num(t); num(k); }, cancelScheduledValues() {} });
+    let notes = 0; const node = () => ({ gain: param(), frequency: param(), Q: param(), pan: param(), detune: param(), delayTime: param(), threshold: param(), ratio: param(), attack: param(), release: param(), connect() {}, start(t) { num(t); notes++; }, stop: num });
+    const audio = new Proxy({ currentTime: 0, sampleRate: 8000, destination: {}, createBuffer: (c, n) => ({ getChannelData: () => new Float32Array(n) }) }, { get: (o, k) => (k in o ? o[k] : node) });
+    const T = vm.runInContext('TRACKS', ctx), n = vm.runInContext('DISTRICTS.length', ctx); assert.equal(T.length, n);
+    for (const t of T) { assert.equal(t.prog.length, 8, t.name); for (const k of ['arpP', 'bassP', 'kick', 'snare', 'hat']) assert.equal(t[k].length, 16, t.name + ' ' + k); }
+    for (let i = 0; i < n; i++) for (const loud of [0, 1]) { const m = vm.runInContext('new Music()', ctx); m.track = i; m.attach(audio); m.mood({ energy: loud, boss: loud }); notes = 0; m.pump(70); assert(notes > 150, T[i].name); }
+    const q = vm.runInContext('new Music()', ctx); q.attach(audio); q.hold(); q.go(3); assert.equal(q.track, 3); assert(!q.leaving, 'a reboot with the music off must not mute it for good');
+  },
+  async 'every district has its own sky, street and skyline'() {
+    const { PLACES, paintPlace, buildStreet } = await import('../src/places.js'), { Kit } = await import('../src/pixelkit.js'), n = vm.runInContext('DISTRICTS.length', ctx), seen = new Set(); assert.equal(PLACES.length, n);
+    for (let d = 0; d < n; d++) {
+      assert.equal(PLACES[d].pal.length, 7); const k = new Kit(); buildStreet(k, d); assert(k.pos.length > 3000 && k.pos.every(Number.isFinite), 'street ' + d);
+      for (const t of paintPlace(d)) { let solid = 0, lit = 0, sum = 0; const p = t.image.data; for (let i = 0; i < p.length; i += 4) if (p[i + 3]) { solid++; if (p[i + 1] > 80) lit++; sum = (sum * 31 + p[i] + i) % 1e9; } assert(solid > 8000 && lit > 200, `skyline ${d}: ${solid} ${lit}`); seen.add(sum); }
+    }
+    assert.equal(seen.size, n * 3, 'no two skylines are the same');
+  },
   'huge numbers stay finite'() { const e = make(); vm.runInContext('globalThis.MM=MACHINES', ctx); for (const m of ctx.MM) e.machines[m.id] = 1000; e.shards = 1e5; e.credits = 1e60; e.dirty = true; e.startWave(200); run(e, 20); assert(Number.isFinite(e.credits) && Number.isFinite(e.getEnemyHp())); }
 };
+(async () => {
 let bad = 0;
-for (const [name, fn] of Object.entries(tests)) { for (const k in store) delete store[k]; try { fn(); console.log('ok    ' + name); } catch (err) { bad++; console.log('FAIL  ' + name + '\n      ' + String(err.stack).split('\n').slice(0, 3).join('\n      ')); } }
+for (const [name, fn] of Object.entries(tests)) { for (const k in store) delete store[k]; try { await fn(); console.log('ok    ' + name); } catch (err) { bad++; console.log('FAIL  ' + name + '\n      ' + String(err.stack).split('\n').slice(0, 3).join('\n      ')); } }
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);
+})();
