@@ -38,6 +38,8 @@ class GameEngine {
     this.shakeRequest = 0;
     this.saveTimer = 0;
     this.achTimer = 0;
+    this.lastRadioId = null;
+    this.pendingShiftBanner = null;
     this.initFreshState();
   }
 
@@ -54,6 +56,10 @@ class GameEngine {
     this.autoBuyEnabled = true;
     this.tutorialStep = 0; // 0: Tap/Hold 5x, 1: Buy 2 Scrap Bots, 2: Install 1 Upgrade, 3: Final tip, 4: Done
     this.missionIndex = 0;
+    this.shiftIndex = 0;
+    this.repStreet = 0;
+    this.repCorpo = 0;
+    this.steamVentCount = 0;
 
     this.stats = {
       runCredits: 0,
@@ -69,6 +75,11 @@ class GameEngine {
     this.frenzyMult = 1;
     this.goldenDrone = null;
     this.goldenCooldown = 48;
+    this.boilerPsi = 0;
+    this.overheatTimer = 0;
+    this.activeRadio = null;
+    this.radioCooldown = 26;
+    this.pendingShiftBanner = null;
   }
 
   hasUpgrade(id) { return !!this.upgrades[id]; }
@@ -162,6 +173,14 @@ class GameEngine {
     return 1 + this.shards * perShard;
   }
 
+  getSectorShiftMult() {
+    return Math.pow(1.20, this.shiftIndex || 0);
+  }
+
+  getRepCorpoMult() {
+    return 1 + (this.repCorpo || 0) * 0.01;
+  }
+
   // Permanent/upgrade global multiplier (excluding temporary combo & frenzy)
   getBaseGlobalMult() {
     let m = 1;
@@ -182,6 +201,8 @@ class GameEngine {
     }
     m *= this.getShardPassiveMult();
     m *= this.getAchievementMult();
+    m *= this.getSectorShiftMult();
+    m *= this.getRepCorpoMult();
     return m;
   }
 
@@ -230,7 +251,7 @@ class GameEngine {
     return sum;
   }
 
-  // ---- TAP / HOLD OVERCLOCK (NO DOUBLE-MULTIPLYING!) ----
+  // ---- TAP / HOLD OVERCLOCK + BOILER PSI SWEET-SPOT STEAM VENT ----
   getMaxCombo() {
     let cap = 2.0;
     if (this.hasUpgrade('u_omega_2')) cap = 7.5;
@@ -242,17 +263,141 @@ class GameEngine {
   }
 
   getCritChance() {
-    let c = 0.03;
+    let c = 0.03 + (this.repStreet || 0) * 0.01;
     if (this.hasUpgrade('u_crit_1')) c += 0.08;
     if (this.hasUpgrade('u_crit_2')) c += 0.10;
     c += this.rebLvl('r_crit') * 0.05;
-    return Math.min(0.55, c);
+    return Math.min(0.60, c);
   }
 
   getCritMult() {
     let m = this.hasUpgrade('u_crit_2') ? 8 : this.hasUpgrade('u_crit_1') ? 4 : 2.5;
     m *= (1 + 0.25 * this.rebLvl('r_crit'));
     return m;
+  }
+
+  stepBoiler(dt, isHoldingLever) {
+    if (this.overheatTimer > 0) {
+      this.overheatTimer = Math.max(0, this.overheatTimer - dt);
+      this.boilerPsi = Math.max(0, this.boilerPsi - 55 * dt);
+      return;
+    }
+    if (isHoldingLever) {
+      this.boilerPsi = Math.min(100, this.boilerPsi + 34 * dt);
+      if (this.boilerPsi >= 100) {
+        this.overheatTimer = 2.2;
+        this.boilerPsi = 100;
+        this.shakeRequest = 0.24;
+        this.notify('⚠ BOILER OVERHEAT! Venting pressure (2.2s)...', 'info');
+        if (typeof SFX !== 'undefined') SFX.play('overheat');
+      }
+    } else if (this.boilerPsi > 0) {
+      this.boilerPsi = Math.max(0, this.boilerPsi - 26 * dt);
+    }
+  }
+
+  releaseLeverSteamVent() {
+    if (this.overheatTimer <= 0 && this.boilerPsi >= 62 && this.boilerPsi <= 96) {
+      const streetMult = 1 + (this.repStreet || 0) * 0.02;
+      const bonus = Math.max(15, Math.round(this.getTotalCps() * 5 * streetMult));
+      this.addCredits(bonus);
+      this.combo = Math.min(this.getMaxCombo(), this.combo + 0.65);
+      if (this.combo > this.stats.maxComboReached) this.stats.maxComboReached = this.combo;
+      this.boilerPsi = 0;
+      this.steamVentCount = (this.steamVentCount || 0) + 1;
+      this.shakeRequest = 0.28;
+      this.notify(`💨 STEAM VENT SURGE! +₡${fmt(bonus)}`, 'golden');
+      if (typeof SFX !== 'undefined') SFX.play('steam_vent');
+      return { vented: true, bonus };
+    }
+    return { vented: false, bonus: 0 };
+  }
+
+  claimTruckDispatch(dockIdx = 0) {
+    const bonus = Math.max(4, Math.round(this.getTotalCps() * 1.45));
+    this.addCredits(bonus);
+    return { bonus, dockIdx };
+  }
+
+  getCurrentShift() {
+    if (typeof SECTOR_SHIFTS === 'undefined' || this.shiftIndex >= SECTOR_SHIFTS.length) return null;
+    return SECTOR_SHIFTS[this.shiftIndex];
+  }
+
+  checkSectorShift() {
+    if (typeof SECTOR_SHIFTS === 'undefined') return;
+    while (this.shiftIndex < SECTOR_SHIFTS.length) {
+      const sh = SECTOR_SHIFTS[this.shiftIndex];
+      if (this.stats.runCredits < sh.target) break;
+      this.shiftIndex++;
+      this.addCredits(sh.cashDrop);
+      this.pendingShiftBanner = { ...sh, clearedAt: Date.now() };
+      this.shakeRequest = 0.34;
+      this.notify(`★ ${sh.name} CLEARED! +20% Pay & +₡${fmt(sh.cashDrop)}!`, 'golden');
+      if (typeof SFX !== 'undefined') SFX.play('shift_clear');
+      this.saveGame();
+    }
+  }
+
+  spawnGoldenDroneNow() {
+    const fromLeft = Math.random() < 0.5;
+    this.goldenDrone = {
+      x: fromLeft ? -8 : 272,
+      y: 20 + Math.random() * 20,
+      vx: fromLeft ? 19 : -19,
+      life: 16
+    };
+  }
+
+  spawnRadioCall() {
+    if (typeof RADIO_EVENTS === 'undefined' || RADIO_EVENTS.length === 0) return;
+    const pool = RADIO_EVENTS.filter(ev => ev.id !== this.lastRadioId);
+    const ev = pool[Math.floor(Math.random() * pool.length)] || RADIO_EVENTS[0];
+    this.lastRadioId = ev.id;
+    this.activeRadio = { ...ev, receivedAt: Date.now() };
+    this.radioCooldown = 55 + Math.random() * 25;
+    this.notify(`📻 INCOMING CALL: ${ev.caller}`, 'tech');
+    if (typeof SFX !== 'undefined') SFX.play('radio_call');
+  }
+
+  resolveRadioChoice(choiceKey) {
+    if (!this.activeRadio) return null;
+    const opt = this.activeRadio[choiceKey];
+    if (!opt || !opt.effect) return null;
+    const eff = opt.effect;
+    const parts = [];
+
+    if (eff.repStreet) this.repStreet = (this.repStreet || 0) + eff.repStreet;
+    if (eff.repCorpo) this.repCorpo = (this.repCorpo || 0) + eff.repCorpo;
+
+    if (eff.secs) {
+      const baseCps = Math.max(1, this.getTotalCps() / Math.max(1, this.combo) / (this.frenzyTimer > 0 ? this.frenzyMult : 1));
+      const cash = Math.max(35, Math.round(baseCps * eff.secs));
+      this.addCredits(cash);
+      parts.push(`+₡${fmt(cash)}`);
+    }
+    if (eff.frenzy) {
+      this.frenzyMult = Math.max(this.frenzyMult, eff.frenzy);
+      this.frenzyTimer = Math.max(this.frenzyTimer, eff.dur || 20);
+      parts.push(`${eff.frenzy}× SURGE (${eff.dur || 20}s)`);
+    }
+    if (eff.spawnDrone) {
+      this.spawnGoldenDroneNow();
+      parts.push('GOLDEN DRONE INBOUND!');
+    }
+
+    const caller = this.activeRadio.caller;
+    this.activeRadio = null;
+    this.shakeRequest = 0.22;
+    const summary = `${caller}: ${parts.join(' · ')}`;
+    this.notify(`📻 ${summary}`, 'golden');
+    if (typeof SFX !== 'undefined') SFX.play('upgrade');
+    this.saveGame();
+    return summary;
+  }
+
+  dismissRadio() {
+    this.activeRadio = null;
   }
 
   getTapValue() {
@@ -457,6 +602,11 @@ class GameEngine {
     this.frenzyTimer = 0;
     this.frenzyMult = 1;
     this.goldenDrone = null;
+    this.shiftIndex = 0;
+    this.boilerPsi = 0;
+    this.overheatTimer = 0;
+    this.activeRadio = null;
+    this.pendingShiftBanner = null;
     this.saveGame();
     this.notify(`NEURAL REBOOT COMPLETE! Claimed +${fmt(gain)} Ψ Shards!`, 'golden');
     if (typeof SFX !== 'undefined') SFX.play('reboot');
@@ -481,6 +631,9 @@ class GameEngine {
     // Passive production
     const cps = this.getTotalCps();
     this.addCredits(cps * dt);
+
+    // Sector Shift Contract check
+    this.checkSectorShift();
 
     // Overclock Combo decay
     if (this.combo > 1.0) {
@@ -522,6 +675,14 @@ class GameEngine {
       }
     }
 
+    // Live Dispatch Radio Calls (arrive once briefing is done)
+    if (this.tutorialStep >= 4 && !this.activeRadio) {
+      this.radioCooldown -= dt;
+      if (this.radioCooldown <= 0) {
+        this.spawnRadioCall();
+      }
+    }
+
     // Golden Glitch Drone spawner
     if (this.goldenDrone) {
       this.goldenDrone.x += this.goldenDrone.vx * dt;
@@ -532,13 +693,7 @@ class GameEngine {
     } else {
       this.goldenCooldown -= dt;
       if (this.goldenCooldown <= 0) {
-        const fromLeft = Math.random() < 0.5;
-        this.goldenDrone = {
-          x: fromLeft ? -8 : 272,
-          y: 20 + Math.random() * 20,
-          vx: fromLeft ? 19 : -19,
-          life: 16
-        };
+        this.spawnGoldenDroneNow();
         const freqMult = (this.hasUpgrade('u_drone_luck') ? 0.72 : 1) * Math.pow(0.90, this.rebLvl('r_golden'));
         this.goldenCooldown = (55 + Math.random() * 30) * freqMult;
       }
@@ -584,6 +739,10 @@ class GameEngine {
       autoBuyEnabled: this.autoBuyEnabled,
       tutorialStep: this.tutorialStep,
       missionIndex: this.missionIndex,
+      shiftIndex: this.shiftIndex,
+      repStreet: this.repStreet,
+      repCorpo: this.repCorpo,
+      steamVentCount: this.steamVentCount,
       stats: this.stats,
       lastCps: this.getTotalCps() / Math.max(1, this.combo) / (this.frenzyTimer > 0 ? this.frenzyMult : 1)
     };
@@ -603,6 +762,10 @@ class GameEngine {
       this.autoBuyEnabled = obj.autoBuyEnabled !== undefined ? !!obj.autoBuyEnabled : true;
       this.tutorialStep = typeof obj.tutorialStep === 'number' ? obj.tutorialStep : 4;
       this.missionIndex = Number(obj.missionIndex) || 0;
+      this.shiftIndex = Number(obj.shiftIndex) || 0;
+      this.repStreet = Number(obj.repStreet) || 0;
+      this.repCorpo = Number(obj.repCorpo) || 0;
+      this.steamVentCount = Number(obj.steamVentCount) || 0;
       this.stats = Object.assign({
         runCredits: 0, lifetimeCredits: 0, taps: 0, goldenHits: 0, maxComboReached: 1, playTimeSec: 0
       }, obj.stats || {});

@@ -360,6 +360,93 @@ const SpriteAtlas = (() => {
     return c;
   }
 
+  // ---- 24x24 GRITTY LOWER-LEVELS CHARACTER PORTRAITS (RADIO CALLS) ----
+  function bakeCharacterPortrait(key) {
+    const { c, ctx } = make(24, 24);
+    px(ctx, 0, 0, '#0a0f12', 24, 24);
+    px(ctx, 1, 1, '#141c20', 22, 22);
+    for (let y = 2; y < 22; y += 3) px(ctx, 1, y, 'rgba(0,0,0,0.22)', 22, 1);
+
+    if (key === 'vex') {
+      // Hooded black-market fixer with glowing amber slit visor & collar scarf
+      glow(ctx, 12, 11, 11, 'rgba(212,161,76,0.26)');
+      px(ctx, 3, 17, '#1d1a16', 18, 6);
+      px(ctx, 5, 16, '#3c2e21', 14, 7);
+      px(ctx, 8, 17, '#8c5a2b', 8, 2);
+      // Heavy hood silhouette
+      px(ctx, 5, 3, '#1e2428', 14, 14);
+      px(ctx, 4, 6, '#2b3338', 16, 11);
+      px(ctx, 6, 4, '#111619', 12, 11);
+      // Shadowed jaw + smirking scar
+      px(ctx, 8, 12, '#b9977a', 8, 4);
+      px(ctx, 10, 14, '#5e4434', 4, 1);
+      // Amber tactical visor slit
+      px(ctx, 7, 8, '#0c0d0e', 10, 4);
+      px(ctx, 8, 9, '#d4a14c', 8, 2);
+      px(ctx, 9, 9, '#fef08a', 3, 1);
+      px(ctx, 1, 1, '#d4a14c', 4, 1); px(ctx, 1, 1, '#d4a14c', 1, 4);
+      px(ctx, 19, 22, '#d4a14c', 4, 1); px(ctx, 22, 19, '#d4a14c', 1, 4);
+    } else if (key === 'kane') {
+      // Cold OmniCorp Auditor: slicked hair, high-collar suit, icy cyan glasses
+      glow(ctx, 12, 11, 11, 'rgba(94,180,210,0.24)');
+      px(ctx, 3, 17, '#18222e', 18, 6);
+      px(ctx, 5, 16, '#243447', 14, 7);
+      px(ctx, 10, 17, '#cbd5e1', 4, 6);
+      px(ctx, 11, 18, '#c94b54', 2, 5); // crimson corpo tie
+      // Sharp head & slicked hair
+      px(ctx, 7, 4, '#1e293b', 10, 4);
+      px(ctx, 8, 3, '#334155', 8, 2);
+      px(ctx, 8, 7, '#d1bfa7', 8, 9);
+      px(ctx, 9, 14, '#7c6b58', 6, 1); // stern frown
+      // Glowing cold rectangular spectacles
+      px(ctx, 7, 9, '#09111a', 10, 3);
+      px(ctx, 8, 10, '#38bdf8', 3, 1);
+      px(ctx, 13, 10, '#38bdf8', 3, 1);
+      px(ctx, 11, 10, '#64748b', 2, 1);
+      px(ctx, 1, 1, '#38bdf8', 4, 1); px(ctx, 1, 1, '#38bdf8', 1, 4);
+      px(ctx, 19, 22, '#38bdf8', 4, 1); px(ctx, 22, 19, '#38bdf8', 1, 4);
+    } else if (key === 'mira') {
+      // Dock Union Boss: yellow scuffed hard-hat, oil-stained work jacket, headset
+      glow(ctx, 12, 11, 11, 'rgba(103,184,150,0.24)');
+      px(ctx, 3, 17, '#222d2a', 18, 6);
+      px(ctx, 5, 16, '#354a42', 14, 7);
+      px(ctx, 6, 17, '#d4a14c', 2, 5); // hi-vis vest straps
+      px(ctx, 16, 17, '#d4a14c', 2, 5);
+      // Yellow safety hard-hat
+      px(ctx, 6, 3, '#c89b2d', 12, 5);
+      px(ctx, 5, 7, '#eab308', 14, 2);
+      px(ctx, 10, 4, '#fef08a', 4, 2); // headlamp
+      // Warm face + oil smudge + confident grin
+      px(ctx, 8, 9, '#c69572', 8, 7);
+      px(ctx, 9, 10, '#1e293b', 2, 2);
+      px(ctx, 13, 10, '#1e293b', 2, 2);
+      px(ctx, 10, 14, '#fef3c7', 4, 1);
+      px(ctx, 6, 11, '#475569', 2, 4); // radio earcup
+      px(ctx, 1, 1, '#67b896', 4, 1); px(ctx, 1, 1, '#67b896', 1, 4);
+      px(ctx, 19, 22, '#67b896', 4, 1); px(ctx, 22, 19, '#67b896', 1, 4);
+    } else {
+      // GHOST-7 // AI: glitching phosphor-green CRT skull/wireframe silhouette
+      glow(ctx, 12, 12, 12, 'rgba(5,255,161,0.30)');
+      px(ctx, 6, 4, '#0c3324', 12, 14);
+      px(ctx, 7, 5, '#13523a', 10, 12);
+      // Glitch horizontal shift bars
+      px(ctx, 4, 7, '#05ffa1', 15, 1);
+      px(ctx, 6, 14, '#05ffa1', 14, 1);
+      px(ctx, 5, 19, '#0f4733', 14, 3);
+      // Glowing hollow data eyes + waveform mouth
+      px(ctx, 8, 9, '#05ffa1', 3, 3);
+      px(ctx, 13, 9, '#05ffa1', 3, 3);
+      px(ctx, 9, 10, '#ffffff', 1, 1);
+      px(ctx, 14, 10, '#ffffff', 1, 1);
+      px(ctx, 9, 15, '#67b896', 6, 2);
+      px(ctx, 10, 15, '#0a0f12', 1, 2);
+      px(ctx, 13, 15, '#0a0f12', 1, 2);
+      px(ctx, 1, 1, '#05ffa1', 4, 1); px(ctx, 1, 1, '#05ffa1', 1, 4);
+      px(ctx, 19, 22, '#05ffa1', 4, 1); px(ctx, 22, 19, '#05ffa1', 1, 4);
+    }
+    return c;
+  }
+
   return {
     getMachineIconURL(id) {
       const k = 'm_' + id;
@@ -374,6 +461,11 @@ const SpriteAtlas = (() => {
     getNovaPortraitURL() {
       if (!cache.nova) cache.nova = bakeNovaPortrait().toDataURL();
       return cache.nova;
+    },
+    getCharacterPortraitURL(key) {
+      const k = 'char_' + key;
+      if (!cache[k]) cache[k] = bakeCharacterPortrait(key).toDataURL();
+      return cache[k];
     }
   };
 })();

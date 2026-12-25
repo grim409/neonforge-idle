@@ -16,6 +16,9 @@ class GameUI {
     this.lastToastSig = '';
     this.lastNovaSig = '';
     this.lastMissionSig = '';
+    this.lastShiftSig = '';
+    this.lastRadioSig = '';
+    this.radioExpanded = false;
 
     this.mountShell();
     this.renderer = new DioramaRenderer(
@@ -25,7 +28,8 @@ class GameUI {
         if (refreshAllFlag) this.refreshMachines(true);
         this.refreshFast();
       },
-      (tabName) => this.switchTab(tabName)
+      (tabName) => this.switchTab(tabName),
+      () => this.handleMicClick()
     );
 
     this.refreshMachines(true);
@@ -37,6 +41,17 @@ class GameUI {
     }
   }
 
+  handleMicClick() {
+    if (this.engine.activeRadio) {
+      this.radioExpanded = !this.radioExpanded;
+      this.lastRadioSig = '';
+      this.refreshFast();
+    } else {
+      this.engine.notify('📻 COMMS CLEAR — No incoming dispatch calls.', 'info');
+      this.refreshFast();
+    }
+  }
+
   mountShell() {
     const novaAvatar = SpriteAtlas.getNovaPortraitURL();
     document.getElementById('app').innerHTML = `
@@ -45,7 +60,7 @@ class GameUI {
         <canvas id="diorama-canvas"></canvas>
       </div>
 
-      <!-- FLOATING TOP HUD + NOVA-9 BRIEFING / MISSION TRACKER -->
+      <!-- FLOATING TOP DIEGETIC HARDWARE BEZEL HUD -->
       <div class="hud-top-wrap">
         <header class="top-bar">
           <div class="cash-cluster">
@@ -56,12 +71,42 @@ class GameUI {
             </div>
           </div>
           <div class="top-right">
+            <button id="btn-radio" class="radio-btn" style="display:none;" title="Answer Incoming Dispatch Call">📻 CALL</button>
             <div id="hud-shards" class="shard-pill" style="display:none;" title="Unspent Ψ Shards boost passive income!">0 Ψ</div>
             <button id="btn-help" class="icon-btn" title="Field Manual & Replay Tutorial">?</button>
             <button id="btn-sfx" class="icon-btn on" title="Toggle Sound">🔊</button>
             <button id="btn-sys" class="icon-btn" title="Options & Save">⚙</button>
           </div>
         </header>
+
+        <!-- SLIM SECTOR SHIFT QUOTA STRIP -->
+        <div id="shift-strip" class="shift-strip">
+          <div class="shift-row">
+            <span id="shift-name" class="shift-name">SHIFT 01 // SCRAP SALVAGE</span>
+            <span id="shift-badge" class="shift-badge">+20% PAY</span>
+          </div>
+          <div class="shift-bar-row">
+            <div class="shift-track"><div id="shift-fill" class="shift-fill" style="width:0%"></div></div>
+            <span id="shift-val" class="shift-val">₡0 / ₡1.5K</span>
+          </div>
+        </div>
+
+        <!-- LIVE DISPATCH RADIO CALL INTERCEPT CARD (Probably Stolen style!) -->
+        <div id="radio-card" class="radio-card hidden">
+          <img id="radio-avatar" class="radio-avatar" src="" alt="CALLER" />
+          <div class="radio-body">
+            <div class="radio-hdr">
+              <span id="radio-caller" class="radio-caller">VEX // FIXER</span>
+              <span id="radio-tag" class="radio-tag">SHADY CONTRACT</span>
+              <button id="radio-dismiss" class="radio-x" title="Ignore Call">✕</button>
+            </div>
+            <div id="radio-msg" class="radio-msg"></div>
+            <div class="radio-actions">
+              <button id="radio-opt-a" class="radio-opt street"></button>
+              <button id="radio-opt-b" class="radio-opt safe"></button>
+            </div>
+          </div>
+        </div>
 
         <!-- NOVA-9 INTERACTIVE 4-STEP TUTORIAL -->
         <div id="nova-card" class="nova-card hidden">
@@ -90,6 +135,13 @@ class GameUI {
           </div>
           <button id="mission-claim" class="mission-claim">+₡250</button>
         </div>
+      </div>
+
+      <!-- CELEBRATORY SHIFT CLEARED OVERLAY BANNER -->
+      <div id="shift-banner" class="shift-banner hidden">
+        <div class="sb-kicker">★ SECTOR QUOTA CLEARED ★</div>
+        <div id="sb-title" class="sb-title">SHIFT 01 // SCRAP SALVAGE</div>
+        <div id="sb-reward" class="sb-reward">+20% PERMANENT SECTOR PAY · +₡350</div>
       </div>
 
       <!-- THE TOWER STYLE HALF-SCREEN SLIDE-UP CRT DRAWER (Live 3D factory runs visibly above!) -->
@@ -176,22 +228,22 @@ class GameUI {
           <div class="guide-item">
             <div class="guide-badge">1</div>
             <div>
-              <strong style="color:var(--amber);font-size:12px;">Grab & Hold the Big 3D Lever</strong>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Press & hold the big red <strong>3D Overclock Lever</strong> on your workbench (or hold <strong>Spacebar</strong>) to flood the belt & build your Combo up to 7.5×!</div>
+              <strong style="color:var(--amber);font-size:12px;">Overclock Lever & Steam-Vent Surge</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Hold the red <strong>3D Lever</strong> (or <strong>Spacebar</strong>) to ramp Boiler PSI. Release inside the <strong>Gold Sweet Spot (62–92%)</strong> to fire a massive <strong>STEAM VENT SURGE (+5s instant cash!)</strong>.</div>
             </div>
           </div>
           <div class="guide-item">
             <div class="guide-badge" style="background:var(--emerald);">2</div>
             <div>
-              <strong style="color:var(--emerald);font-size:12px;">Tap 3D Machines or Open BUILD</strong>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Tap any glowing <strong>3D machine pad</strong> directly in the room to buy it, or slide up <strong>🏭 BUILD</strong> for bulk ×10/MAX and <strong>25/50/100 Milestones</strong>!</div>
+              <strong style="color:var(--emerald);font-size:12px;">Live Radio Contracts & Reputation</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Answer blinking <strong>📻 CALL</strong> alerts (or tap the dangling 3D dispatch mic) for shady Lower-Levels deals from Vex, Kane, Mira & Ghost-7! Build <strong>Street Rep</strong> (+Crit) & <strong>Corpo Rep</strong> (+CPS).</div>
             </div>
           </div>
           <div class="guide-item">
             <div class="guide-badge" style="background:var(--cyan);">3</div>
             <div>
-              <strong style="color:var(--cyan);font-size:12px;">3D CRT Tech Tree & Truck Docks</strong>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Tap your desk <strong>3D CRT Monitor</strong> (or <strong>⚡ TECH</strong>) for the 3-Lane Upgrade Tree. Watch crates load into cargo trucks at your <strong>3 Loading Docks</strong> and blast Golden Glitch Drones outside the window!</div>
+              <strong style="color:var(--cyan);font-size:12px;">Truck Docks, Sector Shifts & Drones</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Every departing cargo truck pays a <strong>Dock Dispatch Bonus</strong>. Clear all 10 <strong>Sector Shifts</strong> for +20% permanent pay each, and tap <strong>Golden Glitch Drones</strong> outside the hangar!</div>
             </div>
           </div>
           <div class="guide-item">
@@ -279,6 +331,35 @@ class GameUI {
     document.getElementById('mission-claim').addEventListener('click', () => {
       if (this.engine.claimMission()) {
         this.lastMissionSig = '';
+        this.refreshFast();
+      }
+    });
+
+    // Live Dispatch Radio Comms button & choice actions
+    document.getElementById('btn-radio').addEventListener('click', () => {
+      if (!this.engine.activeRadio) return;
+      this.radioExpanded = !this.radioExpanded;
+      this.lastRadioSig = '';
+      if (typeof SFX !== 'undefined') SFX.play('switch');
+      this.refreshFast();
+    });
+    document.getElementById('radio-dismiss').addEventListener('click', () => {
+      this.engine.dismissRadio();
+      this.radioExpanded = false;
+      this.lastRadioSig = '';
+      this.refreshFast();
+    });
+    document.getElementById('radio-opt-a').addEventListener('click', () => {
+      if (this.engine.resolveRadioChoice('optA')) {
+        this.radioExpanded = false;
+        this.lastRadioSig = '';
+        this.refreshFast();
+      }
+    });
+    document.getElementById('radio-opt-b').addEventListener('click', () => {
+      if (this.engine.resolveRadioChoice('optB')) {
+        this.radioExpanded = false;
+        this.lastRadioSig = '';
         this.refreshFast();
       }
     });
@@ -667,7 +748,7 @@ class GameUI {
 
     if (this.rebootSubTab === 'medals') {
       const doneCount = Object.values(e.achievements).filter(Boolean).length;
-      const sig = `medals_${doneCount}_${Math.floor(e.stats.taps / 5)}_${e.reboots}`;
+      const sig = `medals_${doneCount}_${Math.floor(e.stats.taps / 5)}_${e.reboots}_${e.shiftIndex}_${e.repStreet}_${e.repCorpo}_${e.steamVentCount}`;
       if (sig === this.lastRebootSig) return;
       this.lastRebootSig = sig;
 
@@ -678,11 +759,11 @@ class GameUI {
         <div class="stat-box">
           <div><span>Lifetime:</span> <strong>₡${fmt(e.stats.lifetimeCredits)}</strong></div>
           <div><span>Machines:</span> <strong>${e.getTotalMachines()}</strong></div>
-          <div><span>Pulses:</span> <strong>${fmt(e.stats.taps)}</strong></div>
+          <div><span>Shift Pay:</span> <strong>${e.getSectorShiftMult().toFixed(2)}× (S${e.shiftIndex})</strong></div>
+          <div><span>Steam Vents:</span> <strong>${e.steamVentCount || 0}</strong></div>
+          <div><span>Street Rep:</span> <strong>${e.repStreet || 0} (+${e.repStreet || 0}% Crit)</strong></div>
+          <div><span>Corpo Rep:</span> <strong>${e.repCorpo || 0} (+${e.repCorpo || 0}% CPS)</strong></div>
           <div><span>Drones:</span> <strong>${e.stats.goldenHits}</strong></div>
-          <div><span>Missions:</span> <strong>${e.missionIndex}/${MISSIONS.length}</strong></div>
-          <div><span>Reboots:</span> <strong>${e.reboots}</strong></div>
-          <div><span>Offline:</span> <strong>${Math.round(e.getOfflineEfficiency() * 100)}%</strong></div>
           <div><span>Time:</span> <strong>${mins}m ${secs}s</strong></div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 6px;font-size:10px;font-weight:900;">
@@ -781,6 +862,82 @@ class GameUI {
     });
   }
 
+  refreshShiftAndRadio() {
+    const e = this.engine;
+    const now = Date.now();
+
+    // 1. Sector Shift Quota Strip
+    const sh = e.getCurrentShift();
+    const strip = document.getElementById('shift-strip');
+    if (sh) {
+      const pct = Math.min(100, Math.round((e.stats.runCredits / sh.target) * 100));
+      const sSig = `${sh.id}_${pct}_${fmt(e.stats.runCredits)}`;
+      if (sSig !== this.lastShiftSig) {
+        this.lastShiftSig = sSig;
+        strip.style.display = 'block';
+        document.getElementById('shift-name').textContent = sh.name;
+        document.getElementById('shift-badge').textContent = `${sh.bonusText} (×${e.getSectorShiftMult().toFixed(2)})`;
+        document.getElementById('shift-fill').style.width = `${pct}%`;
+        document.getElementById('shift-val').textContent = `₡${fmt(e.stats.runCredits)} / ₡${fmt(sh.target)}`;
+      }
+    } else if (this.lastShiftSig !== 'ALL_DONE') {
+      this.lastShiftSig = 'ALL_DONE';
+      strip.style.display = 'block';
+      document.getElementById('shift-name').textContent = '★ ALL 10 SECTOR SHIFTS CLEARED';
+      document.getElementById('shift-badge').textContent = `×${e.getSectorShiftMult().toFixed(2)} PAY`;
+      document.getElementById('shift-fill').style.width = '100%';
+      document.getElementById('shift-val').textContent = 'MAX CONTRACT';
+    }
+
+    // 2. Celebratory Shift Cleared Overlay Banner (auto-hides after 3.2s)
+    const banner = document.getElementById('shift-banner');
+    if (e.pendingShiftBanner) {
+      if (now - e.pendingShiftBanner.clearedAt < 3200) {
+        document.getElementById('sb-title').textContent = e.pendingShiftBanner.name;
+        document.getElementById('sb-reward').textContent = `+20% PERMANENT SECTOR PAY · +₡${fmt(e.pendingShiftBanner.cashDrop)}`;
+        banner.classList.remove('hidden');
+      } else {
+        e.pendingShiftBanner = null;
+        banner.classList.add('hidden');
+      }
+    } else {
+      banner.classList.add('hidden');
+    }
+
+    // 3. Blinking Radio Call Button + Sleek Radio Intercept Card
+    const radioBtn = document.getElementById('btn-radio');
+    const radioCard = document.getElementById('radio-card');
+    const r = e.activeRadio;
+    const rSig = `${r ? r.id : 'none'}_${this.radioExpanded ? '1' : '0'}`;
+    if (rSig !== this.lastRadioSig) {
+      this.lastRadioSig = rSig;
+      if (r) {
+        radioBtn.style.display = 'inline-flex';
+        radioBtn.classList.add('ringing');
+        if (this.radioExpanded) {
+          document.getElementById('radio-avatar').src = SpriteAtlas.getCharacterPortraitURL(r.avatar);
+          document.getElementById('radio-caller').textContent = r.caller;
+          document.getElementById('radio-tag').textContent = r.tag;
+          document.getElementById('radio-msg').textContent = r.msg;
+          const btnA = document.getElementById('radio-opt-a');
+          const btnB = document.getElementById('radio-opt-b');
+          btnA.textContent = r.optA.label;
+          btnA.className = `radio-opt ${r.optA.kind || 'street'}`;
+          btnB.textContent = r.optB.label;
+          btnB.className = `radio-opt ${r.optB.kind || 'safe'}`;
+          radioCard.classList.remove('hidden');
+        } else {
+          radioCard.classList.add('hidden');
+        }
+      } else {
+        this.radioExpanded = false;
+        radioBtn.style.display = 'none';
+        radioBtn.classList.remove('ringing');
+        radioCard.classList.add('hidden');
+      }
+    }
+  }
+
   // ---- FAST HUD TICK (~8Hz) ----
   refreshFast() {
     const e = this.engine;
@@ -827,6 +984,7 @@ class GameUI {
     br.style.display = pending > 0 ? 'inline-block' : 'none';
     br.textContent = `+${fmt(pending)}Ψ`;
 
+    this.refreshShiftAndRadio();
     this.refreshTutorialAndMission();
 
     if (this.activeTab === 'build') this.refreshMachines(false);
@@ -861,6 +1019,8 @@ class GameUI {
     this.lastRebootSig = '';
     this.lastNovaSig = '';
     this.lastMissionSig = '';
+    this.lastShiftSig = '';
+    this.lastRadioSig = '';
     this.refreshMachines(true);
     this.refreshUpgradeTree(true);
     if (this.activeTab === 'reboot') this.refreshRebootTab();

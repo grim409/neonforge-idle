@@ -101,31 +101,58 @@ body.crt-on::after {
 }
 
 .top-bar {
+  position: relative;
   pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 7px 11px;
+  padding: 6px 11px;
   margin: 6px 8px 0;
-  background: linear-gradient(180deg, rgba(24, 35, 40, 0.94), rgba(16, 24, 28, 0.92));
-  border: 2px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 210, 140, 0.12);
+  background:
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 4px),
+    linear-gradient(180deg, rgba(34, 42, 46, 0.96), rgba(18, 23, 26, 0.96));
+  border: 2px solid #4d5b61;
+  border-radius: 5px;
+  box-shadow:
+    0 5px 18px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(235, 210, 160, 0.22),
+    inset 0 -2px 0 rgba(7, 10, 12, 0.85);
 }
+/* Brass corner rivets on the riveted steel Control Tower HUD bezel */
+.top-bar::before,
+.top-bar::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #b58d46;
+  box-shadow: 0 calc(100% + 29px) 0 #8a6930, inset 0 1px 0 #fde68a;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.top-bar::before { left: 4px; }
+.top-bar::after { right: 4px; }
 
 .cash-cluster {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  padding: 2px 9px 3px 8px;
+  background: linear-gradient(180deg, #0b1312, #101c1a);
+  border: 1.5px solid #2d3e3a;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
 }
 
 .cash-main {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 900;
   line-height: 1.05;
   color: var(--amber);
-  text-shadow: 0 0 10px rgba(255, 179, 71, 0.35);
+  text-shadow: 0 0 10px rgba(212, 161, 76, 0.42);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -135,19 +162,19 @@ body.crt-on::after {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: 10px;
   color: var(--emerald);
   font-weight: 800;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .frenzy-pill {
-  background: rgba(255, 91, 110, 0.25);
+  background: rgba(201, 75, 84, 0.28);
   border: 1px solid var(--crimson);
   color: #ffe4e6;
   padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 10px;
+  border-radius: 3px;
+  font-size: 9px;
   font-weight: 900;
   animation: pulse 0.55s infinite alternate;
 }
@@ -159,29 +186,207 @@ body.crt-on::after {
   flex-shrink: 0;
 }
 
+.radio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: linear-gradient(180deg, #6e4e18, #3d2a0b);
+  border: 1.5px solid #facc15;
+  color: #fef08a;
+  border-radius: 4px;
+  padding: 4px 7px;
+  font-size: 10px;
+  font-weight: 900;
+  font-family: inherit;
+  cursor: pointer;
+  letter-spacing: 0.4px;
+}
+.radio-btn.ringing {
+  animation: radioRing 0.7s infinite alternate;
+}
+@keyframes radioRing {
+  from { box-shadow: 0 0 4px rgba(250, 204, 21, 0.4); transform: scale(1); }
+  to   { box-shadow: 0 0 14px rgba(250, 204, 21, 0.95); transform: scale(1.04); }
+}
+
 .shard-pill {
   background: rgba(250, 204, 21, 0.16);
   border: 1px solid var(--gold);
   color: var(--gold);
   padding: 3px 6px;
-  border-radius: 5px;
-  font-size: 11px;
+  border-radius: 4px;
+  font-size: 10px;
   font-weight: 900;
 }
 
 .icon-btn {
-  background: var(--panel-hi);
-  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #2a3439, #1c2428);
+  border: 1px solid #4c5a60;
   color: var(--text);
-  border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 12px;
+  border-radius: 4px;
+  padding: 5px 7px;
+  font-size: 11px;
   font-weight: 800;
   font-family: inherit;
   cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .icon-btn:active { transform: translateY(1px); }
 .icon-btn.on { border-color: var(--cyan); color: var(--cyan); }
+
+/* ---- SLIM SECTOR SHIFT QUOTA STRIP ---- */
+.shift-strip {
+  pointer-events: auto;
+  margin: 4px 8px 0;
+  padding: 4px 9px 5px;
+  background: linear-gradient(180deg, rgba(20, 26, 29, 0.92), rgba(13, 18, 20, 0.92));
+  border: 1.5px solid #3c484e;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+}
+.shift-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+}
+.shift-name { color: #d5dfdc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shift-badge { color: var(--gold); flex-shrink: 0; }
+.shift-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 3px;
+}
+.shift-track {
+  flex: 1;
+  height: 5px;
+  background: #0a1012;
+  border: 1px solid #2b363a;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.shift-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #c98b32, #67b896);
+  transition: width 0.25s;
+}
+.shift-val { font-size: 9px; color: var(--muted); font-weight: 800; flex-shrink: 0; }
+
+/* ---- LIVE DISPATCH RADIO INTERCEPT TERMINAL (PROBABLY STOLEN STYLE) ---- */
+.radio-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 5px 8px 0;
+  padding: 7px 9px;
+  background: linear-gradient(180deg, rgba(25, 29, 32, 0.97), rgba(15, 19, 21, 0.97));
+  border: 2px solid #d4a14c;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(250, 204, 21, 0.22);
+}
+.radio-card.hidden { display: none; }
+.radio-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  border: 1.5px solid #d4a14c;
+  background: #0a0f12;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+}
+.radio-body { flex: 1; min-width: 0; }
+.radio-hdr {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+}
+.radio-caller { font-size: 10px; font-weight: 900; color: #facc15; letter-spacing: 0.4px; }
+.radio-tag {
+  font-size: 8px;
+  font-weight: 900;
+  color: #13181a;
+  background: #d4a14c;
+  padding: 1px 4px;
+  border-radius: 2px;
+}
+.radio-x {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid #424f54;
+  color: var(--muted);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 5px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.radio-msg {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #e4ebe8;
+  margin-bottom: 6px;
+}
+.radio-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.radio-opt {
+  padding: 6px 6px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 900;
+  cursor: pointer;
+  text-align: center;
+  border: 1.5px solid #4b5a60;
+  color: #f8fafc;
+}
+.radio-opt:active { transform: scale(0.96); }
+.radio-opt.street {
+  background: linear-gradient(180deg, #6e351a, #421f0e);
+  border-color: #d4a14c;
+  color: #fef08a;
+}
+.radio-opt.safe {
+  background: linear-gradient(180deg, #1d4a3a, #123026);
+  border-color: #67b896;
+  color: #d1fae5;
+}
+.radio-opt.corpo {
+  background: linear-gradient(180deg, #1e3b52, #122536);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+/* ---- CELEBRATORY SHIFT CLEARED BANNER ---- */
+.shift-banner {
+  position: fixed;
+  top: 108px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90vw, 350px);
+  z-index: 85;
+  pointer-events: none;
+  text-align: center;
+  padding: 9px 14px;
+  background: linear-gradient(180deg, rgba(44, 34, 14, 0.96), rgba(18, 22, 24, 0.97));
+  border: 2px solid #facc15;
+  border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.75), 0 0 22px rgba(250, 204, 21, 0.35);
+  animation: pulse 0.55s infinite alternate;
+}
+.shift-banner.hidden { display: none; }
+.sb-kicker { font-size: 9px; font-weight: 900; color: #facc15; letter-spacing: 1px; }
+.sb-title { font-size: 13px; font-weight: 900; color: #ffffff; margin: 2px 0; }
+.sb-reward { font-size: 10px; font-weight: 900; color: #5cf2b0; }
 
 /* ---- FLOATING NOVA-9 INTERACTIVE CRT TUTORIAL CARD ---- */
 .nova-card {

@@ -413,3 +413,81 @@ const MISSIONS = [
   { id: 'm15', title: 'Sector Sovereign', desc: 'Buy your first Singularity Core', rewardLabel: '+25 Ψ Shards!', reward: { shards: 25 }, prog: s => [s.machines.singularity_core || 0, 1] }
 ];
 
+// ============================================================================
+// 10 SECTOR SHIFT CONTRACTS (The Tower / Egg, Inc. escalating shift tiers!)
+// Completing each Shift grants a permanent +20% Sector Contract Bonus & payout!
+// ============================================================================
+const SECTOR_SHIFTS = [
+  { id: 1,  name: 'SHIFT 01 // SCRAP SALVAGE',      target: 1500,          bonusText: '+20% Sector Pay', cashDrop: 350 },
+  { id: 2,  name: 'SHIFT 02 // GREY SILICON',       target: 18000,         bonusText: '+20% Sector Pay', cashDrop: 3200 },
+  { id: 3,  name: 'SHIFT 03 // BLACK OPTICS',       target: 180000,        bonusText: '+20% Sector Pay', cashDrop: 30000 },
+  { id: 4,  name: 'SHIFT 04 // DECK SYNDICATE',     target: 2200000,       bonusText: '+20% Sector Pay', cashDrop: 350000 },
+  { id: 5,  name: 'SHIFT 05 // LOWER-LEVEL CARTEL', target: 32000000,      bonusText: '+20% Sector Pay', cashDrop: 5000000 },
+  { id: 6,  name: 'SHIFT 06 // NEURAL SMUGGLERS',   target: 500000000,     bonusText: '+20% Sector Pay', cashDrop: 75000000 },
+  { id: 7,  name: 'SHIFT 07 // ORBITAL FREIGHT',    target: 9000000000,    bonusText: '+20% Sector Pay', cashDrop: 1200000000 },
+  { id: 8,  name: 'SHIFT 08 // QUANTUM MONOPOLY',   target: 200000000000,  bonusText: '+20% Sector Pay', cashDrop: 25000000000 },
+  { id: 9,  name: 'SHIFT 09 // DARKNET SOVEREIGN',  target: 5000000000000, bonusText: '+20% Sector Pay', cashDrop: 600000000000 },
+  { id: 10, name: 'SHIFT 10 // SINGULARITY BARON',  target: 150000000000000, bonusText: '+20% Sector Pay', cashDrop: 18000000000000 }
+];
+
+// ============================================================================
+// LIVE DISPATCH RADIO CALLS (Probably Stolen style Lower-Levels characters!)
+// ============================================================================
+const RADIO_EVENTS = [
+  {
+    id: 'vex_hot_crates',
+    caller: 'VEX // FIXER',
+    avatar: 'vex',
+    tag: 'SHADY CONTRACT',
+    msg: '"Psst, Tower-09. Got an off-books rush order for hot cyberdecks. Run a Blackout Shift?"',
+    optA: { label: 'SMUGGLE (4× / 22s)', kind: 'street', effect: { frenzy: 4, dur: 22, repStreet: 1 } },
+    optB: { label: 'SAFE CUT (+18s PAY)', kind: 'safe',   effect: { secs: 18, repCorpo: 1 } }
+  },
+  {
+    id: 'kane_audit',
+    caller: 'AUDITOR KANE',
+    avatar: 'kane',
+    tag: 'CORPO AUDIT',
+    msg: '"OmniCorp compliance check! Log your manifests cleanly, or jam our orbital scanners?"',
+    optA: { label: 'LOG CLEAN (+15s PAY)', kind: 'corpo',  effect: { secs: 15, repCorpo: 2 } },
+    optB: { label: 'JAM RADAR (5× / 16s)', kind: 'street', effect: { frenzy: 5, dur: 16, repStreet: 2 } }
+  },
+  {
+    id: 'mira_convoy',
+    caller: 'MIRA // DOCKS',
+    avatar: 'mira',
+    tag: 'UNION CONVOY',
+    msg: '"Drivers on Docks 1–3 found an express expressway. Push turbo freight or collect fuel rebate?"',
+    optA: { label: 'TURBO CONVOY (3.5×/25s)', kind: 'safe',  effect: { frenzy: 3.5, dur: 25, repCorpo: 1 } },
+    optB: { label: 'FUEL BONUS (+22s PAY)',   kind: 'corpo', effect: { secs: 22, repStreet: 1 } }
+  },
+  {
+    id: 'ghost_drone',
+    caller: 'GHOST-7 // AI',
+    avatar: 'ghost',
+    tag: 'ROGUE SIGNAL',
+    msg: '"0101... Tower-09. Reroute your hangar radar to me and I\'ll lure a Golden Glitch Drone right in."',
+    optA: { label: 'LURE GOLDEN DRONE!', kind: 'street', effect: { spawnDrone: true, secs: 8, repStreet: 2 } },
+    optB: { label: 'SCRAP SIGNAL (+20s)', kind: 'safe',  effect: { secs: 20, repCorpo: 1 } }
+  },
+  {
+    id: 'vex_overpress',
+    caller: 'VEX // FIXER',
+    avatar: 'vex',
+    tag: 'BLACK MARKET',
+    msg: '"Found military-grade coolant coils — probably stolen. Want instant boiler pressure boost?"',
+    optA: { label: 'INSTALL (4.5× / 18s)', kind: 'street', effect: { frenzy: 4.5, dur: 18, repStreet: 1 } },
+    optB: { label: 'FENCE IT (+25s PAY)',  kind: 'safe',   effect: { secs: 25 } }
+  },
+  {
+    id: 'mira_scrap_crate',
+    caller: 'MIRA // DOCKS',
+    avatar: 'mira',
+    tag: 'LOST CARGO',
+    msg: '"Unmarked cargo truck backed into Bay 02 with a full bed of spare parts. Keep or liquidate?"',
+    optA: { label: 'LIQUIDATE (+28s PAY)', kind: 'safe',  effect: { secs: 28, repStreet: 1 } },
+    optB: { label: 'OVERCLOCK (3× / 30s)', kind: 'corpo', effect: { frenzy: 3, dur: 30, repCorpo: 1 } }
+  }
+];
+
+

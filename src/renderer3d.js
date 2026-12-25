@@ -9,20 +9,91 @@
 
 import * as THREE from '../vendor/three.module.min.js';
 
-// ---- PROCEDURAL INDUSTRIAL AUDIO SYNTH ----
+// ---- PROCEDURAL INDUSTRIAL AUDIO SYNTH + LO-FI RAIN AMBIENCE ----
 class SoundSynth {
   constructor() {
     this.enabled = true;
     this.ctx = null;
+    this.ambStarted = false;
+    this.ambGain = null;
+    this.noiseBuf = null;
   }
   init() {
     if (!this.ctx && (window.AudioContext || window.webkitAudioContext)) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
     }
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx && !this.ambStarted) this.startAmbience();
+  }
+  ensureNoiseBuf() {
+    if (this.noiseBuf || !this.ctx) return this.noiseBuf;
+    const len = this.ctx.sampleRate * 2;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + w * 0.029;
+      b1 = 0.985 * b1 + w * 0.032;
+      b2 = 0.950 * b2 + w * 0.048;
+      data[i] = (b0 + b1 + b2 + w * 0.02) * 0.55;
+    }
+    this.noiseBuf = buf;
+    return buf;
+  }
+  startAmbience() {
+    if (!this.ctx || this.ambStarted) return;
+    this.ambStarted = true;
+    try {
+      const master = this.ctx.createGain();
+      master.gain.value = this.enabled ? 0.24 : 0.0001;
+      master.connect(this.ctx.destination);
+      this.ambGain = master;
+
+      // 1. Soft filtered rain-on-window pink noise
+      const rainSrc = this.ctx.createBufferSource();
+      rainSrc.buffer = this.ensureNoiseBuf();
+      rainSrc.loop = true;
+      const rainFilt = this.ctx.createBiquadFilter();
+      rainFilt.type = 'bandpass';
+      rainFilt.frequency.value = 980;
+      rainFilt.Q.value = 0.65;
+      const rainGain = this.ctx.createGain();
+      rainGain.gain.value = 0.085;
+      rainSrc.connect(rainFilt);
+      rainFilt.connect(rainGain);
+      rainGain.connect(master);
+      rainSrc.start();
+
+      // 2. Warm distant Lower-Levels generator hum (56 Hz + subtle 112 Hz harmonic)
+      const hum = this.ctx.createOscillator();
+      hum.type = 'sine';
+      hum.frequency.value = 56;
+      const humGain = this.ctx.createGain();
+      humGain.gain.value = 0.055;
+      hum.connect(humGain);
+      humGain.connect(master);
+      hum.start();
+
+      const sub = this.ctx.createOscillator();
+      sub.type = 'triangle';
+      sub.frequency.value = 112;
+      const subFilt = this.ctx.createBiquadFilter();
+      subFilt.type = 'lowpass';
+      subFilt.frequency.value = 190;
+      const subGain = this.ctx.createGain();
+      subGain.gain.value = 0.024;
+      sub.connect(subFilt);
+      subFilt.connect(subGain);
+      subGain.connect(master);
+      sub.start();
+    } catch (_) {}
   }
   toggle() {
     this.enabled = !this.enabled;
+    if (this.ambGain && this.ctx) {
+      this.ambGain.gain.setTargetAtTime(this.enabled ? 0.24 : 0.0001, this.ctx.currentTime, 0.08);
+    }
     return this.enabled;
   }
   play(kind) {
@@ -43,11 +114,29 @@ class SoundSynth {
       o.start(now + delay);
       o.stop(now + delay + dur);
     };
+    const noiseBurst = (dur, freq = 1400, vol = 0.08, delay = 0) => {
+      const buf = this.ensureNoiseBuf();
+      if (!buf) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.setValueAtTime(freq, now + delay);
+      filt.frequency.exponentialRampToValueAtTime(Math.max(180, freq * 0.28), now + delay + dur);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(vol, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      src.connect(filt);
+      filt.connect(g);
+      g.connect(this.ctx.destination);
+      src.start(now + delay);
+      src.stop(now + delay + dur);
+    };
+
     if (kind === 'tap') {
       osc('triangle', 210, 340, 0.05, 0.045);
       osc('square', 110, 82, 0.035, 0.02);
     } else if (kind === 'switch') {
-      // Heavy industrial pushbutton click-clack
       osc('square', 320, 140, 0.045, 0.065);
       osc('triangle', 540, 380, 0.035, 0.04, 0.02);
     } else if (kind === 'lever_pull') {
@@ -57,6 +146,27 @@ class SoundSynth {
     } else if (kind === 'lever_release') {
       osc('triangle', 200, 115, 0.08, 0.05);
       osc('square', 120, 175, 0.04, 0.025, 0.025);
+    } else if (kind === 'steam_vent') {
+      // Pressurized pneumatic steam hiss + deep bass thump + golden chime!
+      noiseBurst(0.42, 2200, 0.16, 0);
+      osc('sawtooth', 130, 42, 0.22, 0.11, 0);
+      osc('triangle', 523, 784, 0.14, 0.065, 0.06);
+      osc('triangle', 784, 1046, 0.18, 0.055, 0.14);
+    } else if (kind === 'overheat') {
+      noiseBurst(0.32, 1600, 0.12, 0);
+      osc('sawtooth', 320, 180, 0.16, 0.07, 0);
+      osc('sawtooth', 260, 140, 0.18, 0.07, 0.18);
+    } else if (kind === 'truck_pay') {
+      osc('triangle', 587, 587, 0.06, 0.04, 0);
+      osc('triangle', 880, 900, 0.11, 0.045, 0.05);
+    } else if (kind === 'radio_call') {
+      noiseBurst(0.08, 1900, 0.06, 0);
+      osc('square', 920, 920, 0.07, 0.05, 0.06);
+      osc('square', 1180, 1180, 0.09, 0.05, 0.16);
+      noiseBurst(0.06, 1700, 0.045, 0.25);
+    } else if (kind === 'shift_clear') {
+      [261.6, 329.6, 392.0, 523.2, 659.2].forEach((f, i) => osc('triangle', f, f * 1.006, 0.26, 0.065, i * 0.07));
+      osc('sawtooth', 130.8, 130.8, 0.36, 0.055, 0.04);
     } else if (kind === 'crit') {
       osc('square', 460, 920, 0.09, 0.06);
       osc('triangle', 680, 1180, 0.11, 0.045, 0.035);
@@ -69,7 +179,7 @@ class SoundSynth {
       osc('triangle', 580, 720, 0.14, 0.07, 0.15);
     } else if (kind === 'milestone' || kind === 'medal') {
       [440, 554, 659, 880].forEach((f, i) => osc('square', f, f * 1.01, 0.13, 0.055, i * 0.065));
-    } else if (kind === 'drone') {
+    } else if (kind === 'drone' || kind === 'golden') {
       osc('sawtooth', 760, 200, 0.15, 0.075);
       osc('square', 520, 1080, 0.13, 0.055, 0.055);
     } else if (kind === 'reboot') {
@@ -132,13 +242,31 @@ function makePixelTex(w, h, drawFn, repeatX = 1, repeatY = 1) {
   return tex;
 }
 
+function makeRadialTex(innerColor, midColor, outerColor = 'rgba(0,0,0,0)') {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, innerColor);
+  grad.addColorStop(0.42, midColor);
+  grad.addColorStop(1, outerColor);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ---- CONTROL TOWER 3D WORKSHOP RENDERER ----
 class DioramaRenderer {
-  constructor(canvas, engine, onInteract, onOpenTab) {
+  constructor(canvas, engine, onInteract, onOpenTab, onOpenRadio) {
     this.canvas = canvas;
     this.engine = engine;
     this.onInteract = onInteract;
     this.onOpenTab = onOpenTab;
+    this.onOpenRadio = onOpenRadio;
     this.clock = 0;
 
     // Tactile smooth lever, button press, and gentle look-around pan
@@ -156,6 +284,7 @@ class DioramaRenderer {
 
     this.beltItems = [];
     this.sparks = [];
+    this.steamBursts = [];
     this.popups = [];
     this.itemSpawnAccum = 0;
     this.laserLife = 0;
@@ -165,7 +294,7 @@ class DioramaRenderer {
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
 
-    // Minimal crisp overlay (+₡ popups, Golden Drone reticle, subtle lever callout)
+    // Minimal crisp overlay (+₡ popups, Golden Drone reticle, live Boiler PSI lever callout)
     this.overlay = document.createElement('canvas');
     this.overlay.className = 'diorama-overlay';
     this.canvas.parentElement.appendChild(this.overlay);
@@ -614,6 +743,34 @@ class DioramaRenderer {
       g.fillText('SEC-9', 22, 85);
       addGrit(g, 44, 96, 1901, 0.18, 4);
     });
+
+    // 22. Soft Atmospheric Radial Light Halos & Dark Contact AO Shadow Blob
+    this.tex.haloWarm = makeRadialTex('rgba(255, 218, 145, 0.62)', 'rgba(218, 152, 68, 0.20)');
+    this.tex.haloRed  = makeRadialTex('rgba(255, 110, 110, 0.62)', 'rgba(205, 50, 58, 0.20)');
+    this.tex.haloGold = makeRadialTex('rgba(255, 232, 130, 0.72)', 'rgba(225, 175, 55, 0.24)');
+    this.tex.aoShadow = makeRadialTex('rgba(6, 9, 11, 0.64)', 'rgba(6, 9, 11, 0.28)');
+  }
+
+  makeHaloSprite(tex, scale = 1.0, opacity = 0.50) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      opacity,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    sp.scale.set(scale, scale, 1);
+    return sp;
+  }
+
+  makeContactAO(w, d, opacity = 0.56) {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, d),
+      new THREE.MeshBasicMaterial({ map: this.tex.aoShadow, transparent: true, opacity, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.011;
+    return m;
   }
 
   initThree() {
@@ -735,7 +892,9 @@ class DioramaRenderer {
       });
       const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), bulbMat);
       bulb.position.set(lx, 5.04, lz);
-      this.scene.add(cord, shade, bulb);
+      const halo = this.makeHaloSprite(this.tex.haloWarm, 1.35, 0.38);
+      halo.position.set(lx, 4.98, lz);
+      this.scene.add(cord, shade, bulb, halo);
       this.lampBulbs.push(bulbMat);
     }
 
@@ -1044,6 +1203,9 @@ class DioramaRenderer {
       const g = new THREE.Group();
       g.position.set(sp.x, 0, sp.z);
 
+      const padAO = this.makeContactAO(1.12, 1.08, 0.56);
+      g.add(padAO);
+
       const padBase = new THREE.Mesh(
         new THREE.BoxGeometry(0.74, 0.10, 0.72),
         new THREE.MeshStandardMaterial({ map: this.tex.hazard, roughness: 0.86, metalness: 0.12 })
@@ -1288,11 +1450,35 @@ class DioramaRenderer {
       for (const hz of [-0.22, 0.22]) {
         const hl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.12), headMat);
         hl.position.set(1.57, 0.44, hz);
-        truck.add(hl);
+        const hlHalo = this.makeHaloSprite(this.tex.haloWarm, 0.42, 0.45);
+        hlHalo.position.set(1.62, 0.44, hz);
+        truck.add(hl, hlHalo);
         const bl = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.10), brakeMat);
         bl.position.set(0.01, 0.36, hz);
-        truck.add(bl);
+        const blHalo = this.makeHaloSprite(this.tex.haloRed, 0.28, 0.34);
+        blHalo.position.set(-0.02, 0.36, hz);
+        truck.add(bl, blHalo);
       }
+
+      // Grounded dark ambient-occlusion contact shadow underneath truck chassis!
+      const truckAO = this.makeContactAO(1.95, 1.08, 0.65);
+      truckAO.position.set(0.80, 0.014, 0);
+      truck.add(truckAO);
+
+      // Upgradeable Heavy-Freight Fleet Lightbar + Exhaust Stacks (reveals at belt tier 1/2!)
+      const fleetRack = new THREE.Group();
+      const lightBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 0.56), new THREE.MeshBasicMaterial({ color: 0xe8b548 }));
+      lightBar.position.set(1.18, 0.91, 0);
+      const rackHalo = this.makeHaloSprite(this.tex.haloGold, 0.55, 0.38);
+      rackHalo.position.set(1.18, 0.94, 0);
+      for (const ez of [-0.36, 0.36]) {
+        const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.52, 6), steelMat);
+        stack.position.set(0.95, 0.88, ez);
+        fleetRack.add(stack);
+      }
+      fleetRack.add(lightBar, rackHalo);
+      fleetRack.visible = false;
+      truck.add(fleetRack);
 
       // 6 Grounded Rubber Tires spinning on the wet tarmac!
       const wheels = [];
@@ -1333,6 +1519,7 @@ class DioramaRenderer {
         truck,
         rearDoor,
         brakeMat,
+        fleetRack,
         wheels,
         crates,
         crateCount: 0,
@@ -1404,6 +1591,10 @@ class DioramaRenderer {
     this.forkStrobeMat = new THREE.MeshBasicMaterial({ color: 0xd99b38 });
     const fStrobe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 8), this.forkStrobeMat);
     fStrobe.position.set(-0.04, 0.88, 0);
+    this.forkStrobeHalo = this.makeHaloSprite(this.tex.haloGold, 0.45, 0.45);
+    this.forkStrobeHalo.position.set(-0.04, 0.90, 0);
+    const forkAO = this.makeContactAO(1.15, 0.78, 0.58);
+    forkAO.position.set(0.18, 0.012, 0);
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x16191b, roughness: 0.95 });
     const fwGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8);
     fwGeo.rotateX(Math.PI / 2);
@@ -1412,7 +1603,7 @@ class DioramaRenderer {
       w.position.set(wx, 0.11, wz);
       fork.add(w);
     }
-    fork.add(fBody, fCage, fMast, fPallet, fCrate, fStrobe);
+    fork.add(fBody, fCage, fMast, fPallet, fCrate, fStrobe, this.forkStrobeHalo, forkAO);
     this.scene.add(fork);
 
     // 3. ROAMING FACTORY MAINTENANCE SWEEPER BOT scooting along the front service aisle!
@@ -1426,7 +1617,8 @@ class DioramaRenderer {
     this.sweeperBeaconMat = new THREE.MeshBasicMaterial({ color: 0x5cb38c });
     const sbLight = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), this.sweeperBeaconMat);
     sbLight.position.y = 0.30;
-    this.sweeperBot.add(sbBody, sbCap, sbLight);
+    const sbAO = this.makeContactAO(0.68, 0.68, 0.52);
+    this.sweeperBot.add(sbBody, sbCap, sbLight, sbAO);
     this.sweeperDir = 1;
     this.scene.add(this.sweeperBot);
 
@@ -1437,13 +1629,17 @@ class DioramaRenderer {
       brl.position.set(bx, 0.23, bz);
       brl.castShadow = true;
       brl.receiveShadow = true;
-      this.scene.add(brl);
+      const bAO = this.makeContactAO(0.54, 0.54, 0.52);
+      bAO.position.set(bx, 0.012, bz);
+      this.scene.add(brl, bAO);
     }
     // Stacked crate pallets tucked near back wall & left aisle
     for (const [px, pz, stack] of [[-2.5, -4.55, 2], [-4.5, 1.75, 2], [0.05, -4.55, 1]]) {
       const pal = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.68), palletMat);
       pal.position.set(px, 0.04, pz);
-      this.scene.add(pal);
+      const pAO = this.makeContactAO(0.95, 0.95, 0.52);
+      pAO.position.set(px, 0.012, pz);
+      this.scene.add(pal, pAO);
       for (let s = 0; s < stack; s++) {
         const cr = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.46), crateMat);
         cr.position.set(px + (s * 0.04), 0.26 + s * 0.36, pz);
@@ -1518,12 +1714,23 @@ class DioramaRenderer {
     glassPane.rotation.x = 0.16;
     this.towerGroup.add(glassPane);
 
-    // Dangling Overhead Dispatch Intercom Mic on upper-left tower frame!
+    // Interactive Dangling Overhead Dispatch Intercom Mic on upper-left tower frame!
+    this.micGroup = new THREE.Group();
+    this.micGroup.position.set(-1.18, 7.12, 6.66);
     const micCord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 6), new THREE.MeshBasicMaterial({ color: 0x15181a }));
-    micCord.position.set(-1.18, 6.88, 6.66);
+    micCord.position.set(0, -0.24, 0);
     const micHead = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.09), ironMat);
-    micHead.position.set(-1.18, 6.56, 6.66);
-    this.towerGroup.add(micCord, micHead);
+    micHead.position.set(0, -0.56, 0);
+    this.micLedMat = new THREE.MeshBasicMaterial({ color: 0x26332f });
+    const micLed = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), this.micLedMat);
+    micLed.position.set(0, -0.53, 0.045);
+    this.micHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.42, 0.24),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    this.micHitbox.position.set(0, -0.52, 0);
+    this.micGroup.add(micCord, micHead, micLed, this.micHitbox);
+    this.towerGroup.add(this.micGroup);
 
     // Taped Yellowed Sticky Note stuck on lower-left window sill corner!
     const sticky = new THREE.Mesh(
@@ -1845,13 +2052,20 @@ class DioramaRenderer {
         }
       }
 
-      // 2. BIG 3D Mechanical Overclock Lever on left of Control Panel!
+      // 1b. Dangling 3D Dispatch Intercom Mic on upper-left tower frame!
+      if (this.micHitbox && this.raycaster.intersectObject(this.micHitbox, true).length > 0) {
+        if (window.SFX) window.SFX.play('switch');
+        if (this.onOpenRadio) this.onOpenRadio();
+        return;
+      }
+
+      // 2. BIG 3D Mechanical Overclock Lever on right of Control Panel!
       if (this.raycaster.intersectObject(this.leverHitbox, true).length > 0) {
         this.setLeverHeld(true);
         return;
       }
 
-      // 3. 3D Upgrade Block Push-Buttons (BUILD / TECH / REBOOT) on right of Control Panel!
+      // 3. 3D Upgrade Block Push-Buttons (BUILD / TECH / REBOOT) on left of Control Panel!
       const btnHits = this.raycaster.intersectObjects(this.panelBtnHitboxes, false);
       if (btnHits.length > 0) {
         const tab = btnHits[0].object.userData.panelTab;
@@ -1916,6 +2130,11 @@ class DioramaRenderer {
 
   setLeverHeld(isHeld) {
     if (isHeld && !this.holdingLever) {
+      if (this.engine.overheatTimer > 0) {
+        if (window.SFX) window.SFX.play('overheat');
+        this.leverShake = 0.12;
+        return;
+      }
       this.holdingLever = true;
       this.leverTarget = 0.56;
       this.leverShake = 0.14;
@@ -1926,8 +2145,41 @@ class DioramaRenderer {
     } else if (!isHeld && this.holdingLever) {
       this.holdingLever = false;
       this.leverTarget = -0.42;
-      if (window.SFX) window.SFX.play('lever_release');
+      const vent = this.engine.releaseLeverSteamVent();
+      if (vent && vent.vented) {
+        this.leverShake = 0.30;
+        this.triggerSteamVentCloud();
+        const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x + 0.36, 4.92, 7.18));
+        this.spawnPopup(sp.x, Math.max(85, sp.y - 24), `💨 STEAM SURGE +₡${fmt(vent.bonus)}!`, '#facc15');
+        for (let i = 0; i < 4; i++) this.spawnBeltItem(null, true);
+        if (this.onInteract) this.onInteract(true);
+      } else if (window.SFX) {
+        window.SFX.play('lever_release');
+      }
     }
+  }
+
+  triggerSteamVentCloud() {
+    if (this.steamBursts.length > 48) return;
+    const geo = new THREE.BoxGeometry(0.36, 0.32, 0.36);
+    const vents = [[-2.6, 1.3, -1.2], [-0.4, 1.3, -1.2], [0.8, 1.3, 0.4], [-1.5, 2.2, -4.4]];
+    for (let i = 0; i < 20; i++) {
+      const v = vents[i % vents.length];
+      const mat = new THREE.MeshBasicMaterial({ color: 0xcfe0e6, transparent: true, opacity: 0.48, depthWrite: false });
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(v[0] + (Math.random() - 0.5) * 0.5, v[1], v[2] + (Math.random() - 0.5) * 0.5);
+      this.scene.add(m);
+      this.steamBursts.push({
+        mesh: m,
+        mat,
+        vx: (Math.random() - 0.5) * 2.2,
+        vy: 1.6 + Math.random() * 2.0,
+        vz: (Math.random() - 0.5) * 1.8,
+        life: 0.95 + Math.random() * 0.45,
+        maxLife: 1.4
+      });
+    }
+    this.spawn3DSparks(new THREE.Vector3(-0.6, 1.2, -0.4), 0xfacc15, 16);
   }
 
   blastGoldenDrone() {
@@ -2095,12 +2347,21 @@ class DioramaRenderer {
     // Keep Control Tower window & big angled Control Panel aligned with the overseer's seat!
     this.towerGroup.position.x = this.panX * 0.45;
 
-    // 1. Animate BIG 3D Overclock Lever on left of Control Panel
+    // 1. Step Boiler PSI & Animate BIG 3D Overclock Lever on right of Control Panel
+    eng.stepBoiler(dt, this.holdingLever);
+    if (eng.overheatTimer > 0 && this.holdingLever) {
+      this.holdingLever = false;
+      this.leverTarget = -0.42;
+      this.triggerSteamVentCloud();
+    }
     this.leverAngle += (this.leverTarget - this.leverAngle) * Math.min(1, dt * 18);
     this.leverPivot.rotation.x = this.leverAngle;
     const pullAmt = Math.max(0, (this.leverAngle + 0.42) / 0.98);
-    this.leverGripMat.emissive.setHex(this.holdingLever ? 0x8f1a24 : 0x470b10);
-    this.leverGripMat.emissiveIntensity = this.holdingLever ? 0.9 : 0.28;
+    const inSweetSpot = eng.overheatTimer <= 0 && eng.boilerPsi >= 62 && eng.boilerPsi <= 96;
+    this.leverGripMat.emissive.setHex(
+      eng.overheatTimer > 0 ? 0xa31616 : inSweetSpot ? 0xb5881b : this.holdingLever ? 0x8f1a24 : 0x470b10
+    );
+    this.leverGripMat.emissiveIntensity = eng.overheatTimer > 0 ? (0.8 + Math.sin(t * 22) * 0.4) : inSweetSpot ? 1.15 : this.holdingLever ? 0.9 : 0.28;
 
     if (this.holdingLever) {
       this.holdAccum += dt;
@@ -2117,21 +2378,34 @@ class DioramaRenderer {
     }
 
     const comboRatio = Math.min(1, (eng.combo - 1) / Math.max(0.1, eng.getMaxCombo() - 1));
-    const litCount = Math.round(comboRatio * 8);
+    const psiRatio = Math.min(1, (eng.boilerPsi || 0) / 100);
+    const litCount = Math.round(psiRatio * 8);
     for (let i = 0; i < this.leverLeds.length; i++) {
       const m = this.leverLeds[i];
       const on = i < litCount || (this.holdingLever && i === 0);
-      const col = i >= 6 ? 0xc9424b : i >= 3 ? 0xd4963f : 0x52b086;
+      // 0..4 sage green, 5..6 bright GOLD sweet-spot (62-92% PSI!), 7 crimson overheat warning
+      const col = i === 7 ? 0xd93842 : (i === 5 || i === 6) ? 0xfacc15 : 0x52b086;
       m.color.setHex(on ? col : 0x1c2326);
       m.emissive.setHex(col);
-      m.emissiveIntensity = on ? 1.15 : 0.03;
+      m.emissiveIntensity = on ? (inSweetSpot && (i === 5 || i === 6) ? 1.65 : 1.15) : 0.03;
     }
 
-    // Sweep the Brass Analog PSI Pressure Dial needle smoothly into the red zone!
+    // Sweep the Brass Analog PSI Pressure Dial needle directly from Boiler PSI!
     if (this.dialNeedlePivot) {
-      const targetRot = 2.15 - (comboRatio * 3.8 + pullAmt * 0.55) + Math.sin(t * 22) * (0.03 + pullAmt * 0.08);
-      this.dialNeedlePivot.rotation.y += (targetRot - this.dialNeedlePivot.rotation.y) * Math.min(1, dt * 12);
+      const jitter = (psiRatio > 0.60 ? 0.08 : 0.025) + (eng.overheatTimer > 0 ? 0.16 : 0);
+      const targetRot = 2.15 - psiRatio * 4.35 + Math.sin(t * 28) * jitter;
+      this.dialNeedlePivot.rotation.y += (targetRot - this.dialNeedlePivot.rotation.y) * Math.min(1, dt * 14);
     }
+
+    // Animate Dangling 3D Dispatch Intercom Mic (blinks bright amber & sways on incoming Radio Call!)
+    if (this.micGroup && this.micLedMat) {
+      const ringing = !!eng.activeRadio;
+      this.micGroup.rotation.z = Math.sin(t * (ringing ? 6.5 : 1.3)) * (ringing ? 0.08 : 0.02);
+      this.micLedMat.color.setHex(
+        ringing ? (Math.sin(t * 10) > 0 ? 0xfacc15 : 0xd97706) : 0x26332f
+      );
+    }
+
     // Trickling raindrops sliding slowly down the Control Tower glass!
     this.tex.glassRain.offset.y += dt * 0.16;
 
@@ -2170,8 +2444,9 @@ class DioramaRenderer {
     this.tex.belt.offset.x -= beltSpeed * 0.42 * dt;
     for (const r of this.rollers) r.rotation.z -= beltSpeed * 2.3 * dt;
 
-    // 4. Unlock Truck Dock Bays 2 & 3 as factory expands!
+    // 4. Unlock Truck Dock Bays 2 & 3 + Visual Fleet Upgrades as factory expands!
     const totalOwned = eng.getTotalMachines();
+    const upgradedFleet = beltTier >= 1 || (eng.shiftIndex || 0) >= 1;
     for (const bay of this.truckBays) {
       const shouldBeActive = totalOwned >= bay.unlockMachines;
       if (shouldBeActive && !bay.active) {
@@ -2180,6 +2455,7 @@ class DioramaRenderer {
         bay.truck.position.x = 5.2;
         bay.state = 'arriving';
       }
+      if (bay.fleetRack) bay.fleetRack.visible = upgradedFleet;
       const targetDoorY = bay.active ? 1.78 : 0.95;
       bay.door.position.y += (targetDoorY - bay.door.position.y) * Math.min(1, dt * 6);
     }
@@ -2239,7 +2515,7 @@ class DioramaRenderer {
       }
     }
 
-    // 5. Animate all 3 Grounded 6-Wheeled Box-Trucks driving in & out of the Truck Docks!
+    // 5. Animate all 3 Grounded 6-Wheeled Box-Trucks driving in & out of the Truck Docks (+ REAL Freight Payouts!)
     for (const bay of this.truckBays) {
       if (!bay.active) continue;
 
@@ -2257,8 +2533,11 @@ class DioramaRenderer {
           bay.timer = 0;
           bay.speed = 0;
           bay.brakeMat.emissiveIntensity = 0.1;
+          const pay = eng.claimTruckDispatch(bay.idx);
+          if (window.SFX) window.SFX.play('truck_pay');
           const tp = this.projectToScreen(new THREE.Vector3(2.05, 1.35, bay.z));
-          this.spawnPopup(tp.x, tp.y, `DOCK 0${bay.idx + 1} SENT`, '#7bc2a4');
+          this.spawnPopup(tp.x, tp.y, `DOCK 0${bay.idx + 1} +₡${fmt(pay.bonus)}`, '#5cf2b0');
+          if (this.onInteract) this.onInteract(false);
         }
       } else if (bay.state === 'departing') {
         bay.speed = Math.min(3.6, bay.speed + dt * 3.8);
@@ -2328,7 +2607,9 @@ class DioramaRenderer {
       this.craneTrolley.position.z = Math.sin(t * 0.45) * 1.7;
     }
     if (this.forkStrobeMat) {
-      this.forkStrobeMat.color.setHex(Math.sin(t * 8) > 0 ? 0xe8ab48 : 0x453112);
+      const lit = Math.sin(t * 8) > 0;
+      this.forkStrobeMat.color.setHex(lit ? 0xe8ab48 : 0x453112);
+      if (this.forkStrobeHalo) this.forkStrobeHalo.material.opacity = lit ? 0.55 : 0.08;
     }
     if (this.sweeperBot) {
       this.sweeperBot.position.x += this.sweeperDir * 0.55 * dt;
@@ -2349,6 +2630,24 @@ class DioramaRenderer {
         const sc = 0.65 + p * 1.6;
         sp.mesh.scale.set(sc, sc, sc);
         sp.mat.opacity = Math.sin(p * Math.PI) * 0.16;
+      }
+    }
+
+    // Billowing 3D Steam-Vent Surge Clouds
+    for (let i = this.steamBursts.length - 1; i >= 0; i--) {
+      const sb = this.steamBursts[i];
+      sb.life -= dt;
+      sb.mesh.position.x += sb.vx * dt;
+      sb.mesh.position.y += sb.vy * dt;
+      sb.mesh.position.z += sb.vz * dt;
+      const p = 1 - Math.max(0, sb.life / sb.maxLife);
+      const sc = 0.8 + p * 3.1;
+      sb.mesh.scale.set(sc, sc, sc);
+      sb.mat.opacity = Math.max(0, (1 - p) * 0.45);
+      if (sb.life <= 0) {
+        this.scene.remove(sb.mesh);
+        sb.mat.dispose();
+        this.steamBursts.splice(i, 1);
       }
     }
 
@@ -2400,11 +2699,12 @@ class DioramaRenderer {
     }
     this.rainPoints.geometry.attributes.position.needsUpdate = true;
 
-    // Golden Glitch Drone soaring outside/across hangar windows
+    // Golden Glitch Drone soaring visibly across panoramic hangar windows (gd.x ranges -8..272)
     if (eng.goldenDrone) {
       const gd = eng.goldenDrone;
       this.goldenGroup.visible = true;
-      this.goldenGroup.position.set(-2.6 + gd.x * 5.2, 3.6 + Math.sin(t * 5.0) * 0.25, -3.5);
+      const gx = -2.8 + (gd.x / 264) * 5.6;
+      this.goldenGroup.position.set(gx, 3.6 + Math.sin(t * 5.0) * 0.25, -3.5);
       this.goldenGroup.rotation.y = Math.sin(t * 2.2) * 0.28;
     } else {
       this.goldenGroup.visible = false;
@@ -2448,24 +2748,45 @@ class DioramaRenderer {
     const eng = this.engine;
     ctx.textAlign = 'center';
 
-    // Clean tutorial prompt over the 3D Overclock Lever only on Step 0 or while actively boosting!
-    if (eng.tutorialStep === 0 || this.holdingLever) {
+    // Live Boiler PSI Sweet-Spot & Overheat Lever Prompt!
+    if (eng.tutorialStep === 0 || this.holdingLever || eng.overheatTimer > 0) {
       const leverPos = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x + 0.40, 4.92, 7.22));
       if (leverPos.y > 140 && leverPos.y < h - 75) {
-        const txt = this.holdingLever
-          ? `OVERCLOCK ${eng.combo.toFixed(1)}×`
-          : '▼ PULL & HOLD LEVER ▼';
+        const psi = Math.round(eng.boilerPsi || 0);
+        const sweet = eng.overheatTimer <= 0 && psi >= 62 && psi <= 96;
+        let txt = '▼ HOLD & RELEASE AT GOLD PSI ▼';
+        let bg = 'rgba(18, 22, 25, 0.90)';
+        let border = '#d9b56c';
+        let fg = '#e8c474';
+
+        if (eng.overheatTimer > 0) {
+          txt = `⚠ OVERHEAT · VENTING ${eng.overheatTimer.toFixed(1)}s`;
+          bg = 'rgba(92, 18, 22, 0.94)';
+          border = '#ef4444';
+          fg = '#fecaca';
+        } else if (this.holdingLever && sweet) {
+          txt = `★ RELEASE: STEAM SURGE! (${psi}%) ★`;
+          bg = 'rgba(72, 54, 12, 0.95)';
+          border = '#facc15';
+          fg = '#fef08a';
+        } else if (this.holdingLever) {
+          txt = `PSI ${psi}% · COMBO ${eng.combo.toFixed(1)}×`;
+          bg = 'rgba(84, 22, 26, 0.92)';
+          border = '#c9424b';
+          fg = '#f2d394';
+        }
+
         ctx.font = 'bold 10px monospace';
-        const tw = Math.max(114, ctx.measureText(txt).width + 14);
+        const tw = Math.max(126, ctx.measureText(txt).width + 14);
         const bx = Math.min(w - tw / 2 - 8, Math.max(tw / 2 + 8, leverPos.x));
         const by = leverPos.y - 16;
 
-        ctx.fillStyle = this.holdingLever ? 'rgba(84, 22, 26, 0.92)' : 'rgba(18, 22, 25, 0.90)';
-        ctx.strokeStyle = this.holdingLever ? '#c9424b' : '#d9b56c';
+        ctx.fillStyle = bg;
+        ctx.strokeStyle = border;
         ctx.lineWidth = 1.6;
         ctx.fillRect(bx - tw / 2, by - 10, tw, 20);
         ctx.strokeRect(bx - tw / 2, by - 10, tw, 20);
-        ctx.fillStyle = this.holdingLever ? '#f2d394' : '#e8c474';
+        ctx.fillStyle = fg;
         ctx.fillText(txt, bx, by + 3);
       }
     }
