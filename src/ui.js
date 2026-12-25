@@ -1,1597 +1,620 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Mobile-First UI Controller, Guided Tutorial & Tech Views
+// NEONFORGE // SECTOR-09 — Clean 3-Tab Mobile-First UI Controller
+// Tabs: [FACTORY] · [UPGRADES (3-Lane Vertical Circuit Tree)] · [REBOOT / MEDALS]
 // ============================================================================
-
-const SHORT_NAMES = {
-  belt: 'Belt',
-  splitter: 'Splitter',
-  export: 'Sell Pad',
-  lab: 'Data Lab',
-  drone_hub: 'Drone Hub',
-  miner_si: 'Si Miner',
-  miner_fe: 'Fe Miner',
-  tap_cy: 'Cryo Tap',
-  smelter: 'Smelter',
-  wafer_fab: 'Wafer Fab',
-  refinery: 'Optic Ref',
-  circuit_press: 'Deck Press',
-  bio_loom: 'Bio-Loom',
-  qcore_fab: 'Q-Core',
-  singularity_loom: 'AI Loom',
-  generator: 'Generator',
-  plasma_gen: 'Plasma',
-  beacon: 'Beacon',
-  cooler: 'Cryo-Vent'
-};
-
-const TUTORIAL_STEPS = [
-  {
-    badge: 'STEP 1/4',
-    text: 'Your <strong>MINER</strong> sends Silicon along <strong>BELTS</strong> to <strong>SELL ₡</strong> (money) & <strong>DATA Δ</strong> (research). <strong>Tap the glowing MINER</strong> to boost it!',
-    cta: 'NEXT'
-  },
-  {
-    badge: 'STEP 2/4',
-    text: 'Tap the glowing <strong>⚡ OVERDRIVE</strong> button above to surge your entire factory at <strong>2.5× speed</strong>!',
-    cta: 'NEXT'
-  },
-  {
-    badge: 'STEP 3/4',
-    text: 'Pick <strong>Si Miner</strong> or <strong>Belt</strong> below, then tap the highlighted <strong>Si 2.5×</strong> vein (or any open tile) to build. Use <strong>Rotate</strong> to aim!',
-    cta: 'EQUIP MINER'
-  },
-  {
-    badge: 'STEP 4/4',
-    text: 'Open the glowing <strong>UPGRADES</strong> tab and install your first upgrade (try <strong>Alloy Excavation</strong> or <strong>Mag-Lev Belts</strong>)!',
-    cta: 'OPEN UPGRADES'
-  }
-];
 
 class GameUI {
   constructor(engine) {
     this.engine = engine;
     this.activeTab = 'factory';
-    this.activeCategory = 'all'; // 'all' | 'extractors' | 'processors' | 'logistics' | 'infra'
-    this.showLockedBuildings = false;
-    this.selectedTool = 'inspect'; // Start in Inspect/Crank so tapping the glowing starter Miner works immediately!
-    this.placeDir = 0; // 0=E, 1=S, 2=W, 3=N
-    this.inspectedTile = { x: 0, y: 1 };
-    this.hoveredTile = null;
-    this.selectedTechId = 'tech_alloy';
-
-    // Tech tree view mode: default to LIST on phones, GRAPH on desktop
-    this.techViewMode = (typeof window !== 'undefined' && window.innerWidth <= 820) ? 'list' : 'graph';
-    this.mobileTechSheetOpen = false;
-
-    // Tech tree pan/zoom state
-    this.treePanX = -180;
-    this.treePanY = -120;
-    this.treeZoom = 0.85;
-    this.treeDragging = false;
-    this.treeDragStart = { x: 0, y: 0 };
-    this.pinchDist = null;
-
-    this.lastRenderedToasts = '';
-    this.techDomBuilt = false;
-    this._announcedTabs = {
-      contracts: engine.isTabVisible('contracts'),
-      ascension: engine.isTabVisible('ascension'),
-      archive: engine.isTabVisible('archive')
-    };
+    this.rebootSubTab = 'reboot'; // 'reboot' | 'medals'
+    this.buyMode = 1; // 1 | 10 | 'max'
+    this.lastMachineSig = '';
+    this.lastTreeSig = '';
+    this.lastRebootSig = '';
+    this.lastToastSig = '';
 
     this.mountShell();
-    this.initRenderer();
-    this.bindGlobalKeys();
-    this.buildTechTreeDOM();
-    this.renderBuildPalette();
-    this.applyTechViewMode();
-    this.centerTechTree();
-    this.refreshAll();
+    this.renderer = new DioramaRenderer(
+      document.getElementById('diorama-canvas'),
+      this.engine,
+      () => this.refreshFast()
+    );
+
+    this.refreshMachines(true);
+    this.refreshUpgradeTree(true);
+    this.refreshFast();
 
     if (this.engine.offlineReport) {
       this.showOfflineModal(this.engine.offlineReport);
     }
   }
 
-  isMobile() {
-    return window.innerWidth <= 820;
-  }
-
   mountShell() {
     document.getElementById('app').innerHTML = `
-      <header class="hud-top">
-        <div class="brand-box">
-          <div class="brand-led"></div>
-          <div>
-            <div class="brand-title">NEONFORGE</div>
-            <div class="brand-sub">SECTOR-09 // IDLE</div>
+      <!-- SLIM TOP CASH BAR -->
+      <header class="top-bar">
+        <div class="cash-cluster">
+          <div id="hud-credits" class="cash-main">₡0</div>
+          <div class="cash-sub">
+            <span id="hud-cps">+₡1.5/s</span>
+            <span id="hud-frenzy" class="frenzy-pill" style="display:none;">🔥 5×</span>
           </div>
         </div>
-
-        <div class="hud-metrics">
-          <div class="metric-chip" title="Credits earned by exporting items">
-            <div>
-              <div class="metric-label">Credits</div>
-              <div><span id="hud-credits" class="metric-val val-credits">₡0</span> <span id="hud-cps" class="metric-rate">+0/s</span></div>
-            </div>
-          </div>
-
-          <div class="metric-chip" title="Research Data generated by Data Labs">
-            <div>
-              <div class="metric-label">Data</div>
-              <div><span id="hud-data" class="metric-val val-data">0Δ</span> <span id="hud-dps" class="metric-rate">+0/s</span></div>
-            </div>
-          </div>
-
-          <div class="metric-chip" title="Power Used / Power Supply. Build Generators if red!">
-            <div>
-              <div class="metric-label">Power</div>
-              <div><span id="hud-power" class="metric-val val-power-ok">0/16 MW</span></div>
-            </div>
-          </div>
-
-          <div id="hud-heat-chip" class="metric-chip" style="display:none;" title="Net Factory Heat. Negative heat triggers Cryo-Cooled bonuses!">
-            <div>
-              <div class="metric-label">Heat</div>
-              <div><span id="hud-heat" class="metric-val">0°</span></div>
-            </div>
-          </div>
-
-          <div id="hud-cores-chip" class="metric-chip" style="display:none;" title="Ascension Cores earned via Neural Ascension">
-            <div>
-              <div class="metric-label">Ω Cores</div>
-              <div><span id="hud-cores" class="metric-val val-cores">0 Ω</span></div>
-            </div>
-          </div>
-
-          <button id="btn-overdrive" class="overdrive-btn" title="Trigger Overdrive Surge [SPACE] for massive speed burst!">
-            <div id="overdrive-fill" class="overdrive-fill" style="width:0%"></div>
-            <span id="overdrive-text" class="overdrive-text">⚡ OVERDRIVE</span>
-          </button>
-        </div>
-
-        <div class="hud-actions">
-          <button id="btn-help" class="icon-btn" title="How to Play & Replay Tutorial">? GUIDE</button>
-          <button id="btn-settings" class="icon-btn" title="Options, Audio, Blueprints & Save">⚙ SYS</button>
+        <div class="top-right">
+          <div id="hud-shards" class="shard-pill" style="display:none;" title="Unspent Ψ Neural Shards give passive income!">0 Ψ</div>
+          <button id="btn-sfx" class="icon-btn on" title="Toggle Sound">🔊</button>
+          <button id="btn-sys" class="icon-btn" title="Options & Save">⚙</button>
         </div>
       </header>
 
-      <nav class="nav-bar">
-        <div class="nav-tabs">
-          <button class="nav-tab active" data-tab="factory">FACTORY</button>
-          <button class="nav-tab" data-tab="tech">UPGRADES <span id="badge-tech" class="tab-badge" style="display:none">0</span></button>
-          <button class="nav-tab hidden-tab" data-tab="contracts">CONTRACTS <span id="badge-contracts" class="tab-badge amber" style="display:none">!</span></button>
-          <button class="nav-tab hidden-tab" data-tab="ascension">ASCENSION <span id="badge-asc" class="tab-badge crimson" style="display:none">Ω</span></button>
-          <button class="nav-tab hidden-tab" data-tab="archive">STATS</button>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <div id="surge-banner" class="surge-banner" style="display:none;"></div>
-          <div class="mobile-sys-btns">
-            <button id="btn-help-m" class="icon-btn" title="Quick Guide">?</button>
-            <button id="btn-settings-m" class="icon-btn" title="Options & Save">⚙</button>
-          </div>
-        </div>
-      </nav>
-
-      <!-- INTERACTIVE GUIDED TUTORIAL BAR -->
-      <div id="tutorial-bar" class="tutorial-bar hidden">
-        <div class="tut-copy">
-          <span id="tut-step-pill" class="tut-step-pill">STEP 1/4</span>
-          <span id="tut-text"></span>
-        </div>
-        <div class="tut-actions">
-          <button id="tut-cta" class="icon-btn on">NEXT</button>
-          <button id="tut-skip" class="icon-btn" title="Hide tutorial">SKIP</button>
-        </div>
-      </div>
-
-      <main class="main-stage">
-        <!-- FACTORY TAB -->
+      <!-- MAIN STAGE -->
+      <main class="stage">
+        <!-- TAB 1: FACTORY -->
         <section id="pane-factory" class="tab-pane active">
-          <div class="factory-layout">
-            <div class="canvas-column">
-              <div class="factory-toolbar">
-                <div class="tool-group">
-                  <button id="tool-inspect" class="tool-btn" title="Tap/click machines to inspect or crank [+38% progress]">✋ INSPECT</button>
-                  <button id="tool-rotate" class="tool-btn" title="Rotate placement direction [R]">↻ EAST →</button>
-                  <button id="tool-demolish" class="tool-btn danger" title="Remove buildings for 100% credit refund [X]">🗑 SELL</button>
-                </div>
-                <div class="tool-group">
-                  <button id="btn-labels" class="tool-btn active" title="Toggle on-grid machine & vein labels">🏷 LABELS</button>
-                </div>
-              </div>
-              <div class="canvas-wrap">
-                <canvas id="factory-canvas"></canvas>
-                <div class="canvas-hint">Click/Drag: Place & Route Belts • Right-Click: 100% Refund • [R] Rotate • [SPACE] Overdrive</div>
-              </div>
+          <div class="diorama-wrap">
+            <canvas id="diorama-canvas"></canvas>
+          </div>
+          <div class="bulk-bar">
+            <div class="bulk-group">
+              <span style="font-size:10px;color:var(--muted);font-weight:800;margin-right:2px;">BUY:</span>
+              <button class="pill-btn active" data-bulk="1">×1</button>
+              <button class="pill-btn" data-bulk="10">×10</button>
+              <button class="pill-btn" data-bulk="max">MAX</button>
             </div>
-
-            <aside class="factory-sidebar">
-              <div id="dock-header" class="dock-header-row" style="display:none;">
-                <div id="cat-tabs" class="cat-tabs"></div>
-                <button id="btn-toggle-locked" class="icon-btn" style="font-size:10px;padding:3px 6px;" title="Show locked future buildings">LOCKED</button>
-              </div>
-              <div id="build-list" class="build-list"></div>
-              <div class="inspector-box">
-                <div class="inspector-title">
-                  <span id="insp-title">SILICON MINER</span>
-                  <span id="insp-coords" style="color:var(--nf-muted)">(0, 1)</span>
-                </div>
-                <div id="insp-body" class="inspector-body">Tap any tile to inspect.</div>
-              </div>
-            </aside>
+            <button id="btn-autobuy" class="pill-btn emerald active" style="display:none;">AUTO: ON</button>
+          </div>
+          <div class="scroll-body">
+            <div id="machine-list" class="machine-list"></div>
           </div>
         </section>
 
-        <!-- UPGRADES / TECH TREE TAB -->
-        <section id="pane-tech" class="tab-pane">
-          <div class="tech-shell">
-            <div class="tech-topbar">
-              <div style="display:flex;align-items:center;gap:6px;">
-                <button id="btn-tech-list" class="tool-btn">☰ LIST VIEW</button>
-                <button id="btn-tech-graph" class="tool-btn">❖ TREE GRAPH</button>
-              </div>
-              <div id="tech-summary-lbl" style="font-size:11px;color:var(--nf-muted);">0 unlocked</div>
-            </div>
-
-            <!-- LIST VIEW (Default on Phones, toggleable on Desktop) -->
-            <div id="tech-list-view" class="tech-list-view"></div>
-
-            <!-- INTERACTIVE GRAPH VIEW (Default on Desktop, toggleable on Phones) -->
-            <div id="tech-graph-layout" class="tech-layout">
-              <div id="tech-viewport" class="tech-viewport">
-                <div class="tech-controls">
-                  <button id="tree-center" class="icon-btn">CENTER</button>
-                  <button id="tree-zin" class="icon-btn">+</button>
-                  <button id="tree-zout" class="icon-btn">-</button>
-                </div>
-                <div id="tech-stage" class="tech-stage">
-                  <svg id="tech-svg" class="tech-svg" viewBox="0 0 1440 920"></svg>
-                  <div class="tech-branch-label" style="left:110px;top:36px;color:#00f0ff;">// AUTOMATION & LOGISTICS</div>
-                  <div class="tech-branch-label" style="left:970px;top:36px;color:#ffb000;">// CYBER-PRODUCTION</div>
-                  <div class="tech-branch-label" style="left:90px;top:865px;color:#ff2a6d;">// POWER & OVERCLOCK</div>
-                  <div class="tech-branch-label" style="left:960px;top:865px;color:#05ffa1;">// BLACK MARKET & SYNERGY</div>
-                  <div id="tech-nodes-layer"></div>
-                </div>
-              </div>
-              <aside id="tech-detail" class="tech-detail-panel mobile-closed"></aside>
-            </div>
+        <!-- TAB 2: VERTICAL 3-LANE CIRCUIT UPGRADE TREE -->
+        <section id="pane-upgrades" class="tab-pane">
+          <div class="tree-lanes-hdr">
+            <span style="color:var(--cyan);">⚡ OUTPUT</span>
+            <span style="color:var(--amber);">🔥 OVERCLOCK</span>
+            <span style="color:var(--emerald);">◈ SYNERGY</span>
+          </div>
+          <div class="scroll-body">
+            <div id="upgrade-tree" class="tree-grid-wrap"></div>
           </div>
         </section>
 
-        <!-- CONTRACTS & MARKET TAB -->
-        <section id="pane-contracts" class="tab-pane">
-          <div class="scroll-pane">
-            <h2 class="section-heading">
-              <span>MEGACORP CONTRACTS</span>
-              <span id="corp-rep-label" style="font-size:11px;color:var(--nf-emerald);">REP BONUS: +0%</span>
-            </h2>
-            <div id="contracts-grid" class="section-grid"></div>
-
-            <h2 class="section-heading">
-              <span>COMMODITY MARKET & RECIPES</span>
-              <span id="market-surge-note" style="font-size:11px;color:var(--nf-amber);"></span>
-            </h2>
-            <div class="cyber-card" style="overflow-x:auto;">
-              <table class="market-table">
-                <thead>
-                  <tr>
-                    <th>ITEM</th>
-                    <th>TIER</th>
-                    <th>RECIPE / SOURCE</th>
-                    <th>BASE ₡</th>
-                    <th>SELL ₡</th>
-                    <th>LAB Δ</th>
-                    <th>MADE</th>
-                  </tr>
-                </thead>
-                <tbody id="market-tbody"></tbody>
-              </table>
-            </div>
+        <!-- TAB 3: NEURAL REBOOT PRESTIGE & MEDALS -->
+        <section id="pane-reboot" class="tab-pane">
+          <div class="sub-tabs">
+            <button id="sub-reboot" class="pill-btn active">🌀 NEURAL REBOOT</button>
+            <button id="sub-medals" class="pill-btn">★ MEDALS & STATS</button>
           </div>
-        </section>
-
-        <!-- ASCENSION & CHALLENGES TAB -->
-        <section id="pane-ascension" class="tab-pane">
-          <div class="scroll-pane">
-            <div id="ascension-hero" class="cyber-card" style="margin-bottom:14px;border-color:#facc15;"></div>
-
-            <h2 class="section-heading">
-              <span>ASCENSION MATRIX</span>
-              <span id="asc-cores-avail" style="color:#facc15;">0 Ω AVAILABLE</span>
-            </h2>
-            <div id="asc-upgrades-grid" class="section-grid"></div>
-
-            <h2 class="section-heading">
-              <span>CHALLENGE PROTOCOLS</span>
-              <span id="active-challenge-lbl" style="font-size:11px;color:var(--nf-crimson);"></span>
-            </h2>
-            <div id="challenges-grid" class="section-grid"></div>
-          </div>
-        </section>
-
-        <!-- ARCHIVE & ACHIEVEMENTS TAB -->
-        <section id="pane-archive" class="tab-pane">
-          <div class="scroll-pane">
-            <h2 class="section-heading">
-              <span>OPERATOR TELEMETRY</span>
-              <span id="ach-bonus-lbl" style="color:var(--nf-emerald);">ACHIEVEMENT BONUS: 1.00×</span>
-            </h2>
-            <div id="stats-grid" class="section-grid"></div>
-
-            <h2 class="section-heading">
-              <span>ACHIEVEMENTS (+6% OUTPUT EACH)</span>
-              <span id="ach-count-lbl" style="color:var(--nf-cyan);">0 / 30</span>
-            </h2>
-            <div id="ach-grid" class="ach-grid"></div>
-          </div>
+          <div class="scroll-body" id="reboot-scroll"></div>
         </section>
       </main>
 
+      <!-- FIXED THUMB-ZONE BOTTOM NAV -->
+      <nav class="bottom-nav">
+        <button class="nav-btn active" data-tab="factory">
+          <span class="nav-ico">🏭</span>
+          <span>FACTORY</span>
+        </button>
+        <button class="nav-btn" data-tab="upgrades">
+          <span class="nav-ico">⚡</span>
+          <span>UPGRADES</span>
+          <span id="badge-upg" class="nav-badge" style="display:none;">0</span>
+        </button>
+        <button class="nav-btn" data-tab="reboot">
+          <span class="nav-ico">🌀</span>
+          <span>REBOOT</span>
+          <span id="badge-reb" class="nav-badge gold" style="display:none;">+Ψ</span>
+        </button>
+      </nav>
+
       <div id="toast-stack" class="toast-stack"></div>
 
-      <!-- QUICK GUIDE / HELP MODAL -->
-      <div id="guide-modal" class="modal-backdrop">
-        <div class="modal-box">
-          <div class="inspector-title">
-            <span>OPERATOR QUICK GUIDE</span>
-            <button id="guide-close" class="icon-btn">✕</button>
-          </div>
-          <div class="guide-step-card">
-            <div class="guide-num">1</div>
-            <div>
-              <strong style="color:#00f0ff;">Mine → Belt → Sell or Research</strong>
-              <div style="font-size:11px;color:var(--nf-muted);margin-top:2px;">Miners placed on glowing <strong>Veins (2.5×)</strong> output items onto Conveyor Belts. Send items to <strong>Sell Pads (₡)</strong> for Credits or <strong>Data Labs (Δ)</strong> for Research.</div>
-            </div>
-          </div>
-          <div class="guide-step-card">
-            <div class="guide-num">2</div>
-            <div>
-              <strong style="color:#ffb000;">Place, Drag Belts & Rotate</strong>
-              <div style="font-size:11px;color:var(--nf-muted);margin-top:2px;">Select a machine below and tap an empty tile. Drag with <strong>Belt</strong> to auto-turn corners! Tap <strong>Rotate (↻)</strong> to aim a machine's glowing output port. Demolishing refunds <strong>100%</strong>.</div>
-            </div>
-          </div>
-          <div class="guide-step-card">
-            <div class="guide-num">3</div>
-            <div>
-              <strong style="color:#05ffa1;">Upgrade Tree & Chains</strong>
-              <div style="font-size:11px;color:var(--nf-muted);margin-top:2px;">Spend <strong>₡ + Δ</strong> in <strong>UPGRADES</strong> to unlock Smelters, Wafer Fabs, Cyber-Decks, autonomous <strong>Drone Hubs</strong>, and larger floors! Keep <strong>Power Supply ≥ Used</strong> with Generators.</div>
-            </div>
-          </div>
-          <div class="guide-step-card">
-            <div class="guide-num">4</div>
-            <div>
-              <strong style="color:#ff2a6d;">Contracts, Overdrive & Ascension</strong>
-              <div style="font-size:11px;color:var(--nf-muted);margin-top:2px;">Tap machines in Inspect mode to manually crank them, fire <strong>⚡ OVERDRIVE</strong> for 2.5×+ speed, complete Megacorp Contracts, and <strong>Ascend</strong> at ₡150K for permanent Ω Cores!</div>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;">
-            <button id="btn-replay-tut" class="cyber-btn amber">REPLAY TUTORIAL</button>
-            <button id="guide-ok" class="cyber-btn emerald">GOT IT</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- SYSTEM / OPTIONS / BLUEPRINTS / SAVE MODAL -->
-      <div id="sys-modal" class="modal-backdrop">
-        <div class="modal-box">
-          <div class="inspector-title">
-            <span>SYSTEM // OPTIONS & SAVE</span>
+      <!-- OPTIONS / SAVE MODAL -->
+      <div id="sys-modal" class="modal-bg">
+        <div class="modal-card">
+          <div class="modal-hdr">
+            <span>NEONFORGE // OPTIONS</span>
             <button id="sys-close" class="icon-btn">✕</button>
           </div>
-
-          <div style="font-size:11px;color:var(--nf-cyan);font-weight:800;letter-spacing:0.08em;">DISPLAY & AUDIO</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button id="btn-sfx" class="icon-btn on">SFX: ON</button>
-            <button id="btn-crt" class="icon-btn on">CRT SCANLINES: ON</button>
-            <button id="btn-all-tabs" class="icon-btn">SHOW ALL TABS: OFF</button>
+            <button id="opt-sfx" class="icon-btn on">SOUND: ON</button>
+            <button id="opt-crt" class="icon-btn on">CRT LINES: ON</button>
           </div>
-
-          <div style="font-size:11px;color:var(--nf-cyan);font-weight:800;letter-spacing:0.08em;margin-top:4px;">FACTORY FLOOR TOOLS</div>
+          <div style="font-size:11px;color:var(--muted);">
+            Auto-saves every 10s. Offline production runs up to 24 hours while away.
+          </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button id="btn-bp-save" class="icon-btn">SAVE BLUEPRINT</button>
-            <button id="btn-bp-load" class="icon-btn">LOAD BLUEPRINT</button>
-            <button id="btn-clear-grid" class="icon-btn" style="border-color:var(--nf-crimson);color:#fda4af;">CLEAR FLOOR (100% REFUND)</button>
+            <button id="btn-save" class="icon-btn on">SAVE</button>
+            <button id="btn-export" class="icon-btn">EXPORT</button>
+            <button id="btn-import" class="icon-btn">IMPORT</button>
+            <button id="btn-reset" class="icon-btn" style="border-color:var(--crimson);color:#fda4af;">RESET</button>
           </div>
-
-          <div style="font-size:11px;color:var(--nf-cyan);font-weight:800;letter-spacing:0.08em;margin-top:4px;">SAVE DATA (AUTO-SAVES EVERY 10s)</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button id="btn-save-now" class="cyber-btn emerald">SAVE</button>
-            <button id="btn-export-save" class="cyber-btn">EXPORT</button>
-            <button id="btn-import-save" class="cyber-btn amber">IMPORT</button>
-            <button id="btn-hard-reset" class="cyber-btn crimson">HARD RESET</button>
-          </div>
-          <textarea id="save-textarea" class="modal-textarea" placeholder="Exported save string appears here, or paste one to import..."></textarea>
+          <textarea id="save-ta" class="save-box" placeholder="Exported save code appears here, or paste to import..."></textarea>
         </div>
       </div>
 
       <!-- OFFLINE WELCOME BACK MODAL -->
-      <div id="offline-modal" class="modal-backdrop">
-        <div class="modal-box" style="border-color:var(--nf-emerald);">
-          <div class="inspector-title" style="color:var(--nf-emerald);">
-            <span>NEURAL UPLINK RESTORED // OFFLINE REPORT</span>
+      <div id="off-modal" class="modal-bg">
+        <div class="modal-card" style="border-color:var(--emerald);">
+          <div class="modal-hdr" style="color:var(--emerald);">
+            <span>OFFLINE EARNINGS</span>
             <button id="off-close" class="icon-btn">✕</button>
           </div>
-          <div id="offline-body" style="font-size:13px;line-height:1.5;"></div>
-          <button id="off-ok" class="cyber-btn emerald">RESUME OPERATIONS</button>
+          <div id="off-body" style="font-size:13px;line-height:1.45;"></div>
+          <button id="off-ok" class="action-btn emerald">COLLECT CREDITS</button>
         </div>
       </div>
     `;
 
-    // Bind navigation tabs
-    document.querySelectorAll('.nav-tab').forEach(btn => {
+    // Bottom navigation
+    document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.addEventListener('click', () => this.switchTab(btn.dataset.tab));
     });
 
-    // Overdrive
-    document.getElementById('btn-overdrive').addEventListener('click', () => {
-      this.engine.triggerOverdrive();
-      this.refreshHUD();
-      this.refreshTutorial();
+    // Bulk buy buttons
+    document.querySelectorAll('[data-bulk]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const val = btn.dataset.bulk;
+        this.buyMode = val === 'max' ? 'max' : Number(val);
+        document.querySelectorAll('[data-bulk]').forEach(b => b.classList.toggle('active', b === btn));
+        this.refreshMachines(true);
+      });
     });
 
-    // Help & Settings modals (desktop + mobile buttons)
-    const openGuide = () => document.getElementById('guide-modal').classList.add('open');
-    const openSys = () => {
-      document.getElementById('save-textarea').value = '';
-      this.syncOptionButtons();
-      document.getElementById('sys-modal').classList.add('open');
+    // Auto-buy toggle
+    document.getElementById('btn-autobuy').addEventListener('click', () => {
+      this.engine.autoBuyEnabled = !this.engine.autoBuyEnabled;
+      this.refreshFast();
+    });
+
+    // Reboot sub-tabs
+    document.getElementById('sub-reboot').addEventListener('click', () => {
+      this.rebootSubTab = 'reboot';
+      document.getElementById('sub-reboot').classList.add('active');
+      document.getElementById('sub-medals').classList.remove('active');
+      this.lastRebootSig = '';
+      this.refreshRebootTab();
+    });
+    document.getElementById('sub-medals').addEventListener('click', () => {
+      this.rebootSubTab = 'medals';
+      document.getElementById('sub-medals').classList.add('active');
+      document.getElementById('sub-reboot').classList.remove('active');
+      this.lastRebootSig = '';
+      this.refreshRebootTab();
+    });
+
+    // Sound & Settings modal
+    const syncOpts = () => {
+      const sfxOn = SFX.enabled;
+      const crtOn = document.body.classList.contains('crt-on');
+      document.getElementById('btn-sfx').textContent = sfxOn ? '🔊' : '🔇';
+      document.getElementById('btn-sfx').classList.toggle('on', sfxOn);
+      document.getElementById('opt-sfx').textContent = sfxOn ? 'SOUND: ON' : 'SOUND: OFF';
+      document.getElementById('opt-sfx').classList.toggle('on', sfxOn);
+      document.getElementById('opt-crt').textContent = crtOn ? 'CRT LINES: ON' : 'CRT LINES: OFF';
+      document.getElementById('opt-crt').classList.toggle('on', crtOn);
     };
-    document.getElementById('btn-help').addEventListener('click', openGuide);
-    document.getElementById('btn-help-m').addEventListener('click', openGuide);
-    document.getElementById('btn-settings').addEventListener('click', openSys);
-    document.getElementById('btn-settings-m').addEventListener('click', openSys);
 
-    document.getElementById('guide-close').addEventListener('click', () => document.getElementById('guide-modal').classList.remove('open'));
-    document.getElementById('guide-ok').addEventListener('click', () => document.getElementById('guide-modal').classList.remove('open'));
-    document.getElementById('btn-replay-tut').addEventListener('click', () => {
-      this.engine.tutorialStep = 0;
-      this.engine.showLabels = true;
-      this.selectTool('inspect');
-      document.getElementById('guide-modal').classList.remove('open');
-      this.switchTab('factory');
-      this.refreshTutorial();
-      this.updateToolButtons();
+    document.getElementById('btn-sfx').addEventListener('click', () => { SFX.toggle(); syncOpts(); });
+    document.getElementById('opt-sfx').addEventListener('click', () => { SFX.toggle(); syncOpts(); });
+    document.getElementById('opt-crt').addEventListener('click', () => { document.body.classList.toggle('crt-on'); syncOpts(); });
+
+    document.getElementById('btn-sys').addEventListener('click', () => {
+      syncOpts();
+      document.getElementById('save-ta').value = '';
+      document.getElementById('sys-modal').classList.add('open');
     });
-
     document.getElementById('sys-close').addEventListener('click', () => document.getElementById('sys-modal').classList.remove('open'));
-    document.getElementById('btn-sfx').addEventListener('click', () => {
-      SFX.toggle();
-      this.syncOptionButtons();
-    });
-    document.getElementById('btn-crt').addEventListener('click', () => {
-      document.body.classList.toggle('crt-on');
-      this.syncOptionButtons();
-    });
-    document.getElementById('btn-all-tabs').addEventListener('click', () => {
-      this.engine.showAllTabs = !this.engine.showAllTabs;
-      this.syncOptionButtons();
-      this.refreshHUD();
-    });
-
-    document.getElementById('btn-bp-save').addEventListener('click', () => {
-      this.engine.saveBlueprint();
-      document.getElementById('sys-modal').classList.remove('open');
-    });
-    document.getElementById('btn-bp-load').addEventListener('click', () => {
-      this.engine.applyBlueprint();
-      this.renderBuildPalette();
-      document.getElementById('sys-modal').classList.remove('open');
-    });
-    document.getElementById('btn-clear-grid').addEventListener('click', () => {
-      if (confirm('Clear all buildings on the factory floor for a 100% Credit refund?')) {
-        this.engine.clearAllBuildings();
-        this.renderBuildPalette();
-        document.getElementById('sys-modal').classList.remove('open');
-      }
-    });
-
-    document.getElementById('btn-save-now').addEventListener('click', () => {
+    document.getElementById('btn-save').addEventListener('click', () => {
       this.engine.saveGame();
-      this.engine.notify('Game saved to local storage.', 'info');
+      this.engine.notify('Saved to browser storage.', 'info');
     });
-    document.getElementById('btn-export-save').addEventListener('click', () => {
-      const ta = document.getElementById('save-textarea');
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const ta = document.getElementById('save-ta');
       ta.value = this.engine.exportSaveString();
       ta.select();
       if (navigator.clipboard) navigator.clipboard.writeText(ta.value).catch(() => {});
       this.engine.notify('Save string exported.', 'info');
     });
-    document.getElementById('btn-import-save').addEventListener('click', () => {
-      const val = document.getElementById('save-textarea').value;
-      if (this.engine.importSaveString(val)) {
+    document.getElementById('btn-import').addEventListener('click', () => {
+      if (this.engine.importSaveString(document.getElementById('save-ta').value)) {
+        document.getElementById('sys-modal').classList.remove('open');
         this.engine.notify('Save imported!', 'tech');
-        document.getElementById('sys-modal').classList.remove('open');
         this.refreshAll();
       } else {
-        this.engine.notify('Invalid save string!', 'warn');
+        this.engine.notify('Invalid save string!', 'info');
       }
     });
-    document.getElementById('btn-hard-reset').addEventListener('click', () => {
-      if (confirm('Erase ALL progress, Ascension Cores, and Achievements?')) {
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      if (confirm('Erase ALL progress, Neural Shards, and Medals?')) {
         this.engine.hardReset();
-        this.selectTool('inspect');
         document.getElementById('sys-modal').classList.remove('open');
         this.refreshAll();
       }
     });
 
-    document.getElementById('off-close').addEventListener('click', () => document.getElementById('offline-modal').classList.remove('open'));
-    document.getElementById('off-ok').addEventListener('click', () => document.getElementById('offline-modal').classList.remove('open'));
-
-    // Tutorial bar buttons
-    document.getElementById('tut-cta').addEventListener('click', () => {
-      const st = this.engine.tutorialStep;
-      if (st === 0) {
-        this.engine.tutorialStep = 1;
-      } else if (st === 1) {
-        if (!this.engine.triggerOverdrive()) this.engine.tutorialStep = 2;
-      } else if (st === 2) {
-        this.selectTool('miner_si');
-        this.engine.notify('Silicon Miner selected! Tap the glowing Si 2.5× tile.', 'info');
-      } else if (st === 3) {
-        this.switchTab('tech');
-      }
-      this.refreshTutorial();
-      this.refreshHUD();
-    });
-    document.getElementById('tut-skip').addEventListener('click', () => {
-      this.engine.tutorialStep = 4;
-      this.engine.saveGame();
-      this.refreshTutorial();
-    });
-
-    // Factory toolbar buttons
-    document.getElementById('tool-inspect').addEventListener('click', () => this.selectTool('inspect'));
-    document.getElementById('tool-demolish').addEventListener('click', () => this.selectTool('demolish'));
-    document.getElementById('tool-rotate').addEventListener('click', () => this.rotatePlacement());
-    document.getElementById('btn-labels').addEventListener('click', () => {
-      this.engine.showLabels = !this.engine.showLabels;
-      this.updateToolButtons();
-    });
-
-    // Locked buildings toggle
-    document.getElementById('btn-toggle-locked').addEventListener('click', () => {
-      this.showLockedBuildings = !this.showLockedBuildings;
-      document.getElementById('btn-toggle-locked').classList.toggle('on', this.showLockedBuildings);
-      this.renderBuildPalette();
-    });
-
-    // Build category filter tabs
-    const catWrap = document.getElementById('cat-tabs');
-    const cats = [{ id: 'all', label: 'ALL', color: '#00f0ff' }, ...BUILDING_CATEGORIES.map(c => ({
-      id: c.id,
-      label: c.id === 'extractors' ? 'MINE' : c.id === 'processors' ? 'CRAFT' : c.id === 'logistics' ? 'FLOW' : 'PWR',
-      color: c.color
-    }))];
-    catWrap.innerHTML = cats.map(c =>
-      `<button class="cat-tab ${c.id === this.activeCategory ? 'active' : ''}" data-cat="${c.id}" style="border-bottom:2px solid ${c.color}">${c.label}</button>`
-    ).join('');
-    catWrap.querySelectorAll('.cat-tab').forEach(b => {
-      b.addEventListener('click', () => {
-        this.activeCategory = b.dataset.cat;
-        catWrap.querySelectorAll('.cat-tab').forEach(x => x.classList.toggle('active', x.dataset.cat === this.activeCategory));
-        this.renderBuildPalette();
-      });
-    });
-
-    // Tech view mode switch (List vs Graph)
-    document.getElementById('btn-tech-list').addEventListener('click', () => {
-      this.techViewMode = 'list';
-      this.applyTechViewMode();
-      this.refreshTechList();
-    });
-    document.getElementById('btn-tech-graph').addEventListener('click', () => {
-      this.techViewMode = 'graph';
-      this.applyTechViewMode();
-      this.centerTechTree();
-      this.refreshTechTree();
-    });
-
-    // Tech tree pan/zoom & touch pinch
-    const vp = document.getElementById('tech-viewport');
-    vp.addEventListener('pointerdown', e => {
-      if (e.target.closest('.tech-node') || e.target.closest('.tech-controls')) return;
-      this.treeDragging = true;
-      this.treeDragStart = { x: e.clientX - this.treePanX, y: e.clientY - this.treePanY };
-    });
-    window.addEventListener('pointermove', e => {
-      if (!this.treeDragging) return;
-      this.treePanX = e.clientX - this.treeDragStart.x;
-      this.treePanY = e.clientY - this.treeDragStart.y;
-      this.applyTechTransform();
-    });
-    window.addEventListener('pointerup', () => { this.treeDragging = false; });
-
-    vp.addEventListener('wheel', e => {
-      e.preventDefault();
-      const delta = e.deltaY > 0 ? -0.09 : 0.09;
-      this.treeZoom = Math.max(0.4, Math.min(1.45, this.treeZoom + delta));
-      this.applyTechTransform();
-    }, { passive: false });
-
-    // Two-finger pinch zoom on mobile touchscreens
-    vp.addEventListener('touchstart', e => {
-      if (e.touches.length === 2) {
-        this.treeDragging = false;
-        this.pinchDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-      }
-    }, { passive: true });
-    vp.addEventListener('touchmove', e => {
-      if (e.touches.length === 2 && this.pinchDist) {
-        const d = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        const factor = d / this.pinchDist;
-        this.pinchDist = d;
-        this.treeZoom = Math.max(0.4, Math.min(1.45, this.treeZoom * factor));
-        this.applyTechTransform();
-      }
-    }, { passive: true });
-    vp.addEventListener('touchend', () => { this.pinchDist = null; });
-
-    document.getElementById('tree-center').addEventListener('click', () => this.centerTechTree());
-    document.getElementById('tree-zin').addEventListener('click', () => {
-      this.treeZoom = Math.min(1.45, this.treeZoom + 0.14);
-      this.applyTechTransform();
-    });
-    document.getElementById('tree-zout').addEventListener('click', () => {
-      this.treeZoom = Math.max(0.4, this.treeZoom - 0.14);
-      this.applyTechTransform();
-    });
-  }
-
-  syncOptionButtons() {
-    const sfxBtn = document.getElementById('btn-sfx');
-    sfxBtn.textContent = SFX.enabled ? 'SFX: ON' : 'SFX: OFF';
-    sfxBtn.classList.toggle('on', SFX.enabled);
-
-    const crtOn = document.body.classList.contains('crt-on');
-    const crtBtn = document.getElementById('btn-crt');
-    crtBtn.textContent = crtOn ? 'CRT SCANLINES: ON' : 'CRT SCANLINES: OFF';
-    crtBtn.classList.toggle('on', crtOn);
-
-    const tabBtn = document.getElementById('btn-all-tabs');
-    tabBtn.textContent = this.engine.showAllTabs ? 'SHOW ALL TABS: ON' : 'SHOW ALL TABS: OFF';
-    tabBtn.classList.toggle('on', this.engine.showAllTabs);
-  }
-
-  initRenderer() {
-    const canvas = document.getElementById('factory-canvas');
-    this.renderer = new FactoryRenderer(canvas, this.engine, {
-      getTool: () => this.selectedTool,
-      getDir: () => this.placeDir,
-      setDir: d => {
-        this.placeDir = d & 3;
-        this.updateToolButtons();
-      },
-      onInspect: tile => {
-        this.inspectedTile = tile;
-        this.renderInspector();
-        this.refreshTutorial();
-      },
-      onHover: tile => {
-        this.hoveredTile = tile;
-        if (!this.isMobile()) this.renderInspector();
-      },
-      onBuildChange: () => {
-        this.renderBuildPalette();
-        this.renderInspector();
-        this.refreshTutorial();
-      }
-    });
-  }
-
-  bindGlobalKeys() {
-    window.addEventListener('keydown', e => {
-      if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-      const k = e.key.toLowerCase();
-      if (k === 'r') {
-        e.preventDefault();
-        if (this.hoveredTile && this.selectedTool === 'inspect') {
-          this.engine.rotateBuilding(this.hoveredTile.x, this.hoveredTile.y);
-        } else {
-          this.rotatePlacement();
-        }
-      } else if (k === 'x') {
-        this.selectTool('demolish');
-      } else if (k === 'escape') {
-        this.selectTool('inspect');
-      } else if (e.code === 'Space') {
-        e.preventDefault();
-        this.engine.triggerOverdrive();
-        this.refreshTutorial();
-      } else {
-        for (const def of Object.values(BUILDINGS)) {
-          if (def.hotkey === k && this.engine.isBuildingUnlocked(def.id)) {
-            this.selectTool(def.id);
-            this.renderBuildPalette();
-            break;
-          }
-        }
-      }
-    });
+    document.getElementById('off-close').addEventListener('click', () => document.getElementById('off-modal').classList.remove('open'));
+    document.getElementById('off-ok').addEventListener('click', () => document.getElementById('off-modal').classList.remove('open'));
   }
 
   switchTab(tab) {
     this.activeTab = tab;
-    document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tab}`));
-    if (tab === 'tech') {
-      this.applyTechViewMode();
-      if (this.techViewMode === 'graph') {
-        this.centerTechTree();
-        this.refreshTechTree();
-      } else {
-        this.refreshTechList();
-      }
-    } else if (tab === 'contracts') {
-      this.refreshContractsTab();
-    } else if (tab === 'ascension') {
-      this.refreshAscensionTab();
-    } else if (tab === 'archive') {
-      this.refreshArchiveTab();
-    }
-    this.refreshTutorial();
-  }
-
-  selectTool(tool) {
-    this.selectedTool = tool;
-    this.updateToolButtons();
-    this.renderBuildPalette();
-  }
-
-  rotatePlacement() {
-    this.placeDir = (this.placeDir + 1) & 3;
-    if (typeof SFX !== 'undefined') SFX.play('click');
-    this.updateToolButtons();
-  }
-
-  updateToolButtons() {
-    document.getElementById('tool-inspect').classList.toggle('active', this.selectedTool === 'inspect');
-    document.getElementById('tool-demolish').classList.toggle('active', this.selectedTool === 'demolish');
-    const d = DIRS[this.placeDir];
-    document.getElementById('tool-rotate').textContent = this.isMobile() ? `↻ ${d.arrow}` : `↻ ${d.name} ${d.arrow}`;
-    document.getElementById('btn-labels').classList.toggle('active', this.engine.showLabels);
-  }
-
-  // ---- GUIDED TUTORIAL BANNER & PULSE HIGHLIGHTS ----
-  refreshTutorial() {
-    const step = this.engine.tutorialStep;
-    const bar = document.getElementById('tutorial-bar');
-    const odBtn = document.getElementById('btn-overdrive');
-    const techTab = document.querySelector('.nav-tab[data-tab="tech"]');
-
-    odBtn.classList.toggle('tut-highlight', step === 1);
-    if (techTab) techTab.classList.toggle('tut-highlight', step === 3 && this.activeTab !== 'tech');
-
-    if (step >= 4 || step < 0) {
-      bar.classList.add('hidden');
-      return;
-    }
-
-    // Hide tutorial banner while browsing non-factory tabs unless on Step 3
-    if (this.activeTab !== 'factory' && step !== 3) {
-      bar.classList.add('hidden');
-      return;
-    }
-
-    const cfg = TUTORIAL_STEPS[step];
-    bar.classList.remove('hidden');
-    document.getElementById('tut-step-pill').textContent = cfg.badge;
-    let text = cfg.text;
-    if (step === 1 && this.isMobile()) {
-      text = text.replace('⚡ OVERDRIVE', '⚡ SURGE');
-    } else if (step === 3 && this.activeTab === 'tech') {
-      text = 'Tap <strong>INSTALL</strong> on any highlighted upgrade below (try <strong>Alloy Excavation</strong> or <strong>Mag-Lev Belts</strong>)!';
-    }
-    document.getElementById('tut-text').innerHTML = text;
-    const ctaBtn = document.getElementById('tut-cta');
-    if (step === 3 && this.activeTab === 'tech') {
-      ctaBtn.style.display = 'none';
+    if (tab === 'upgrades') this.refreshUpgradeTree(true);
+    else if (tab === 'reboot') {
+      this.lastRebootSig = '';
+      this.refreshRebootTab();
     } else {
-      ctaBtn.style.display = 'inline-block';
-      ctaBtn.textContent = cfg.cta;
+      this.refreshMachines(true);
     }
   }
 
-  // ---- SMART BUILD PALETTE (Clean Flat Strip Early, Category Pills Later) ----
-  renderBuildPalette() {
-    const allBuildings = Object.values(BUILDINGS);
-    const unlockedCount = allBuildings.filter(b => this.engine.isBuildingUnlocked(b.id)).length;
+  // ---- TAB 1: ASSEMBLY LINE MACHINE CARDS ----
+  refreshMachines(force = false) {
+    const e = this.engine;
+    const revealed = MACHINES.map((m, i) => e.isMachineRevealed(m, i));
+    const sig = revealed.join('') + '_' + this.buyMode + '_' + MACHINES.map(m => e.machines[m.id] || 0).join(',');
 
-    // Show category filter header only once >5 buildings are unlocked (keeps early game super calm!)
-    const dockHeader = document.getElementById('dock-header');
-    dockHeader.style.display = unlockedCount > 5 ? 'flex' : 'none';
-    if (unlockedCount <= 5) this.activeCategory = 'all';
+    if (force || sig !== this.lastMachineSig) {
+      this.lastMachineSig = sig;
+      const list = document.getElementById('machine-list');
+      const totalCps = Math.max(0.01, e.getTotalCps());
+      let html = '';
+      let showedMystery = false;
 
-    // Logical starter ordering when showing 'all'
-    const priorityOrder = ['belt', 'miner_si', 'export', 'lab', 'generator', 'miner_fe', 'smelter', 'wafer_fab', 'splitter', 'tap_cy', 'refinery', 'circuit_press', 'bio_loom', 'drone_hub', 'plasma_gen', 'beacon', 'cooler', 'qcore_fab', 'singularity_loom'];
-    let items = priorityOrder.map(id => BUILDINGS[id]).filter(Boolean);
-
-    if (this.activeCategory !== 'all') {
-      items = items.filter(b => b.category === this.activeCategory);
-    }
-    if (!this.showLockedBuildings) {
-      items = items.filter(b => this.engine.isBuildingUnlocked(b.id));
-    }
-
-    const mobile = this.isMobile();
-    const list = document.getElementById('build-list');
-    list.innerHTML = items.map(def => {
-      const unlocked = this.engine.isBuildingUnlocked(def.id);
-      const cost = this.engine.getBuildingCost(def.id);
-      const canAfford = this.engine.credits >= cost;
-      const count = this.engine.countBuilding(def.id);
-      const iconUrl = SpriteAtlas.getIconDataURL('building', def.id);
-      const pwrTxt = def.power < 0 ? `+${-def.power}MW` : def.power > 0 ? `-${def.power}MW` : '0MW';
-      const pwrColor = def.power < 0 ? 'var(--nf-emerald)' : 'var(--nf-amber)';
-      const recipeTxt = def.output
-        ? (Object.keys(def.inputs || {}).length > 0
-            ? `${Object.keys(def.inputs).map(k => ITEMS[k].short).join('+')}→${ITEMS[def.output].short}`
-            : `Mines ${ITEMS[def.output].short}`)
-        : def.id === 'belt' ? 'Moves items' : def.id === 'export' ? 'Sells → ₡' : def.id === 'lab' ? 'Scans → Δ' : def.id === 'generator' ? 'Grid Power' : '';
-
-      const displayName = mobile ? (SHORT_NAMES[def.id] || def.name) : `${def.name}`;
-      const tutGlow = (this.engine.tutorialStep === 2 && (def.id === 'miner_si' || def.id === 'belt') && this.selectedTool !== def.id) ? 'tut-highlight' : '';
-
-      return `
-        <button class="build-card ${this.selectedTool === def.id ? 'selected' : ''} ${!unlocked ? 'locked' : ''} ${tutGlow}" data-bid="${def.id}">
-          <img class="build-icon pixel-img" src="${iconUrl}" alt="${def.name}" />
-          <div class="build-meta">
-            <div class="build-head">
-              <span class="build-name">${displayName}${!mobile && count > 0 ? ` <span style="color:var(--nf-muted);font-weight:400">×${count}</span>` : ''}</span>
-              <span class="build-cost ${canAfford ? '' : 'cant'}">${unlocked ? `₡${fmt(cost)}` : 'LOCKED'}</span>
-            </div>
-            <div class="build-sub">
-              <span>${unlocked ? recipeTxt : `Tech: ${TECH_MAP[def.unlockedBy]?.name || 'Locked'}`}</span>
-              <span style="color:${pwrColor}">${pwrTxt}</span>
-            </div>
-          </div>
-        </button>
-      `;
-    }).join('');
-
-    list.querySelectorAll('.build-card').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const bid = btn.dataset.bid;
-        if (!this.engine.isBuildingUnlocked(bid)) {
-          this.switchTab('tech');
-          const req = BUILDINGS[bid].unlockedBy;
-          if (req) {
-            this.selectedTechId = req;
-            this.mobileTechSheetOpen = true;
-            this.refreshTechTree();
-          }
-          return;
-        }
-        this.selectTool(bid);
-      });
-    });
-    this.updateToolButtons();
-  }
-
-  renderInspector() {
-    const target = (!this.isMobile() && this.hoveredTile) ? this.hoveredTile : this.inspectedTile;
-    if (!target || !this.engine.inBounds(target.x, target.y)) return;
-    const tile = this.engine.grid[target.y][target.x];
-    document.getElementById('insp-coords').textContent = `(${target.x},${target.y})`;
-
-    const titleEl = document.getElementById('insp-title');
-    const bodyEl = document.getElementById('insp-body');
-    const b = tile.building;
-
-    if (!b) {
-      titleEl.textContent = tile.vein ? `${ITEMS[tile.vein].short} VEIN (${this.engine.getVeinMult().toFixed(1)}×)` : 'EMPTY TILE';
-      bodyEl.innerHTML = tile.vein
-        ? `<div class="inspector-desktop-only" style="color:${ITEMS[tile.vein].color};font-weight:700;">Rich ${ITEMS[tile.vein].name} deposit!</div>
-           <div style="color:var(--nf-muted);font-size:11px;">Place a matching miner here for <strong style="color:var(--nf-emerald);">${this.engine.getVeinMult().toFixed(1)}× speed</strong>.</div>`
-        : `<div style="color:var(--nf-muted);font-size:11px;">Tap a building below, then tap here to place.</div>`;
-      return;
-    }
-
-    const def = BUILDINGS[b.type];
-    titleEl.textContent = this.isMobile() ? (SHORT_NAMES[b.type] || def.name).toUpperCase() : def.name.toUpperCase();
-
-    let extra = '';
-    if (def.cycleTime) {
-      let spd = (1 / def.cycleTime) * this.engine.getGlobalSpeedMult() * b.beaconBonus;
-      const veinMatch = def.veinType && tile.vein === def.veinType;
-      if (def.veinType) {
-        spd *= (1 + 0.20 * this.engine.techLvl('tech_vein_boost'));
-        if (veinMatch) spd *= this.engine.getVeinMult();
-      }
-      const outItem = ITEMS[def.output];
-      const inList = Object.entries(def.inputs || {});
-      extra += `
-        <div class="inspector-row inspector-desktop-only"><span>Output:</span><strong style="color:${outItem.color}">${outItem.name} (${spd.toFixed(2)}/s)</strong></div>
-        <div class="inspector-row inspector-desktop-only"><span>Out Buffer:</span><strong>${b.outBuf.length} / 4 ${b.outBuf.length >= 4 ? '<span style="color:var(--nf-crimson)">(FULL)</span>' : ''}</strong></div>
-      `;
-      if (inList.length > 0) {
-        const inStr = inList.map(([id]) => `${ITEMS[id].short}: ${(b.inBuf[id] || []).length}/6`).join(' • ');
-        extra += `<div class="inspector-row inspector-desktop-only"><span>Inputs:</span><strong>${inStr}</strong></div>`;
-      }
-      if (veinMatch) {
-        extra += `<div class="inspector-row inspector-desktop-only"><span>Vein Bonus:</span><strong style="color:var(--nf-emerald)">${this.engine.getVeinMult().toFixed(1)}× ACTIVE</strong></div>`;
-      }
-      if (b.beaconBonus > 1.01) {
-        extra += `<div class="inspector-row inspector-desktop-only"><span>Beacon Boost:</span><strong style="color:var(--nf-crimson)">${b.beaconBonus.toFixed(2)}×</strong></div>`;
-      }
-    } else if (b.type === 'belt') {
-      extra += `<div class="inspector-row inspector-desktop-only"><span>Belt Speed:</span><strong style="color:var(--nf-cyan)">${this.engine.getBeltSpeed().toFixed(2)} tiles/s</strong></div>`;
-    }
-
-    bodyEl.innerHTML = `
-      <div class="inspector-desktop-only" style="color:var(--nf-muted);font-size:11px;margin-bottom:5px;">${def.desc}</div>
-      ${extra}
-      <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:nowrap;">
-        ${def.rotatable ? `<button class="tool-btn" id="insp-rot" title="Rotate">↻ ${DIRS[b.dir].arrow}</button>` : ''}
-        ${def.cycleTime || b.type === 'lab' ? `<button class="tool-btn" id="insp-crank" style="border-color:var(--nf-amber);color:var(--nf-amber);">⚡ BOOST</button>` : ''}
-        <button class="tool-btn danger" id="insp-del">🗑 SELL</button>
-      </div>
-    `;
-
-    const rotBtn = document.getElementById('insp-rot');
-    if (rotBtn) rotBtn.onclick = () => { this.engine.rotateBuilding(target.x, target.y); this.renderInspector(); };
-    const crankBtn = document.getElementById('insp-crank');
-    if (crankBtn) crankBtn.onclick = () => { this.engine.manualBoostTile(target.x, target.y); this.renderInspector(); this.refreshTutorial(); };
-    const delBtn = document.getElementById('insp-del');
-    if (delBtn) delBtn.onclick = () => { this.engine.removeBuilding(target.x, target.y); this.renderBuildPalette(); this.renderInspector(); };
-  }
-
-  // ---- UPGRADES TAB: LIST VIEW (Mobile Default) + GRAPH VIEW (Desktop Default) ----
-  applyTechViewMode() {
-    const isList = this.techViewMode === 'list';
-    document.getElementById('btn-tech-list').classList.toggle('active', isList);
-    document.getElementById('btn-tech-graph').classList.toggle('active', !isList);
-    document.getElementById('tech-list-view').classList.toggle('active', isList);
-    document.getElementById('tech-graph-layout').style.display = isList ? 'none' : 'flex';
-  }
-
-  refreshTechList() {
-    const unlockedCount = this.engine.getUnlockedTechCount();
-    const totalCount = TECH_TREE.length - 1;
-    document.getElementById('tech-summary-lbl').textContent = `${unlockedCount}/${totalCount} UNLOCKED`;
-
-    const branchMeta = {
-      logistics: { name: 'AUTOMATION & LOGISTICS', color: '#00f0ff' },
-      production: { name: 'CYBER-PRODUCTION', color: '#ffb000' },
-      power: { name: 'POWER & OVERCLOCK', color: '#ff2a6d' },
-      market: { name: 'BLACK MARKET & SYNERGY', color: '#05ffa1' }
-    };
-
-    const availableNow = TECH_TREE.filter(t => t.id !== 'tech_root' && this.engine.isTechReqMet(t.id) && this.engine.techLvl(t.id) < t.maxLevel);
-    const sig = availableNow.map(t => `${t.id}_${this.engine.techLvl(t.id)}_${this.engine.canBuyTech(t.id)}`).join('|') + `_u${unlockedCount}`;
-    if (sig === this._lastTechListSig) return;
-    this._lastTechListSig = sig;
-
-    const renderTechRow = t => {
-      const lvl = this.engine.techLvl(t.id);
-      const maxed = lvl >= t.maxLevel;
-      const reqMet = this.engine.isTechReqMet(t.id);
-      const afford = this.engine.canBuyTech(t.id);
-      const c = this.engine.getTechCost(t.id);
-      const bCol = branchMeta[t.branch]?.color || '#00f0ff';
-
-      return `
-        <div class="cyber-card ${afford ? 'highlight' : ''}" style="border-left:3px solid ${bCol};">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;">
-            <strong style="color:#fff;font-size:13px;">${t.name}</strong>
-            <span style="font-size:11px;color:${maxed ? bCol : 'var(--nf-muted)'};">${maxed ? 'MAXED ✓' : `Lv.${lvl}/${t.maxLevel}`}</span>
-          </div>
-          <div style="font-size:12px;color:var(--nf-muted);">${t.desc}</div>
-          ${!maxed ? `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;">
-              <div style="font-size:11px;">
-                <span style="color:${this.engine.credits >= c.credits ? 'var(--nf-emerald)' : 'var(--nf-crimson)'};font-weight:800;">₡${fmt(c.credits)}</span>
-                <span style="color:var(--nf-muted);"> + </span>
-                <span style="color:${this.engine.data >= c.data ? 'var(--nf-cyan)' : 'var(--nf-crimson)'};font-weight:800;">${fmt(c.data)}Δ</span>
+      for (let i = 0; i < MACHINES.length; i++) {
+        const m = MACHINES[i];
+        if (!revealed[i]) {
+          if (!showedMystery) {
+            showedMystery = true;
+            html += `
+              <div class="machine-card mystery">
+                <div class="m-icon-box" style="font-size:18px;color:var(--muted);">?</div>
+                <div class="m-info">
+                  <div class="m-name" style="color:var(--muted);">NEXT ASSEMBLY LINE</div>
+                  <div class="m-cps">Unlocks at ₡${fmt(m.unlockAt)} earned (or buy previous tier)</div>
+                </div>
               </div>
-              <button class="cyber-btn ${afford ? 'emerald' : ''}" data-list-tid="${t.id}" ${!afford ? 'disabled' : ''} style="padding:6px 12px;">
-                ${!reqMet ? 'LOCKED' : afford ? 'INSTALL' : 'NEED MORE'}
-              </button>
+            `;
+          }
+          continue;
+        }
+
+        const owned = e.machines[m.id] || 0;
+        const mCps = e.getMachineTotalCps(m.id);
+        const unitCps = e.getMachineUnitCps(m.id);
+        const share = owned > 0 ? Math.round((mCps / totalCps) * 100) : 0;
+        const mile = e.getMachineMilestoneInfo(m.id);
+        const milePct = mile.next ? Math.min(100, Math.round(((owned - mile.prev) / (mile.next - mile.prev)) * 100)) : 100;
+        const iconUrl = SpriteAtlas.getMachineIconURL(m.id);
+
+        const qty = this.buyMode === 'max' ? Math.max(1, e.getMaxAffordable(m.id)) : this.buyMode;
+        const cost = e.getBulkCost(m.id, qty);
+        const canAfford = e.credits >= cost;
+
+        html += `
+          <div class="machine-card" data-mid="${m.id}">
+            <div class="m-icon-box" style="border-color:${owned > 0 ? m.color : 'var(--border)'}">
+              <img class="pixel-img" src="${iconUrl}" alt="${m.name}" />
             </div>
-          ` : ''}
-        </div>
-      `;
-    };
+            <div class="m-info">
+              <div class="m-head">
+                <span class="m-name">${m.name}</span>
+                <span class="m-lvl" style="color:${m.color}">Lv.${owned}</span>
+              </div>
+              <div class="m-cps">
+                ${owned > 0
+                  ? `<strong>+₡${fmt(mCps)}/s</strong> · ${share}%`
+                  : `+₡${fmt(unitCps)}/s each`}
+              </div>
+              <div class="mile-wrap">
+                <div class="mile-track"><div class="mile-fill" style="width:${milePct}%;background:${m.color};"></div></div>
+                <div class="mile-label">
+                  <span>${mile.next ? `${owned}/${mile.next} → ${e.getMilestoneBaseMult()}×` : 'MAX MILESTONE ★'}</span>
+                  <span>${mile.mult > 1 ? `×${fmt(mile.mult)}` : ''}</span>
+                </div>
+              </div>
+            </div>
+            <button class="buy-btn" data-buy="${m.id}" ${!canAfford ? 'disabled' : ''}>
+              <span class="buy-qty">${this.buyMode === 'max' ? `+${e.getMaxAffordable(m.id) || 1}` : `BUY +${qty}`}</span>
+              <span class="buy-price">₡${fmt(cost)}</span>
+            </button>
+          </div>
+        `;
+      }
+
+      list.innerHTML = html;
+      list.querySelectorAll('[data-buy]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mid = btn.dataset.buy;
+          if (this.engine.buyMachine(mid, this.buyMode)) {
+            this.renderer.spawnBeltItem(mid, false);
+            this.refreshMachines(true);
+            this.refreshFast();
+          }
+        });
+      });
+    } else {
+      // Fast in-place button state update without destroying DOM!
+      document.querySelectorAll('[data-buy]').forEach(btn => {
+        const mid = btn.dataset.buy;
+        const qty = this.buyMode === 'max' ? Math.max(1, e.getMaxAffordable(mid)) : this.buyMode;
+        const cost = e.getBulkCost(mid, qty);
+        btn.disabled = e.credits < cost;
+        const qtyEl = btn.querySelector('.buy-qty');
+        const prEl = btn.querySelector('.buy-price');
+        if (qtyEl) qtyEl.textContent = this.buyMode === 'max' ? `+${e.getMaxAffordable(mid) || 1}` : `BUY +${qty}`;
+        if (prEl) prEl.textContent = `₡${fmt(cost)}`;
+      });
+    }
+  }
+
+  // ---- TAB 2: VERTICAL 3-LANE CIRCUIT UPGRADE TREE ----
+  refreshUpgradeTree(force = false) {
+    const e = this.engine;
+    const sig = UPGRADE_TREE.map(u => (e.hasUpgrade(u.id) ? '2' : e.canBuyUpgrade(u.id) ? '1' : e.isUpgradeReqMet(u.id) ? '0' : '_')).join('');
+    if (!force && sig === this.lastTreeSig) return;
+    this.lastTreeSig = sig;
+
+    // Group into 11 rows of 3 lanes
+    const rows = [];
+    for (let r = 0; r <= 10; r++) {
+      const rowNodes = [0, 1, 2].map(lane => UPGRADE_TREE.find(u => u.row === r && u.lane === lane));
+      // Progressive row reveal: always show first 4 rows, and show up to 2 rows beyond highest bought row
+      rows.push(rowNodes);
+    }
+
+    let highestUnlockedRow = 1;
+    for (const u of UPGRADE_TREE) {
+      if (e.hasUpgrade(u.id) && u.row + 2 > highestUnlockedRow) highestUnlockedRow = u.row + 2;
+    }
+    const visibleRows = Math.min(rows.length, Math.max(4, highestUnlockedRow + 1));
 
     let html = '';
-    if (availableNow.length > 0) {
-      html += `
-        <h2 class="section-heading">
-          <span style="color:var(--nf-emerald);">AVAILABLE UPGRADES (${availableNow.length})</span>
-          <span style="font-size:10px;color:var(--nf-muted);">TAP INSTALL TO UNLOCK</span>
-        </h2>
-        <div class="section-grid">${availableNow.map(renderTechRow).join('')}</div>
-      `;
+    for (let r = 0; r < visibleRows; r++) {
+      html += `<div class="tree-row">`;
+      for (const u of rows[r]) {
+        if (!u) { html += `<div></div>`; continue; }
+        const bought = e.hasUpgrade(u.id);
+        const reqMet = e.isUpgradeReqMet(u.id);
+        const afford = e.canBuyUpgrade(u.id);
+        const cls = bought ? 'bought' : afford ? 'afford avail' : reqMet ? 'avail' : 'locked';
+        html += `
+          <button class="tree-node lane-${u.lane} ${cls}" data-uid="${u.id}">
+            <div class="tn-name">${u.name}</div>
+            <div class="tn-desc">${u.effect}</div>
+            <div class="tn-foot ${bought ? 'done' : afford ? 'ok' : 'no'}">
+              ${bought ? 'INSTALLED ✓' : !reqMet ? 'LOCKED' : `₡${fmt(u.cost)}`}
+            </div>
+          </button>
+        `;
+      }
+      html += `</div>`;
     }
 
-    for (const [bKey, meta] of Object.entries(branchMeta)) {
-      const branchNodes = TECH_TREE.filter(t => t.branch === bKey && (this.engine.techLvl(t.id) > 0 || this.engine.isTechReqMet(t.id) || t.req.some(r => this.engine.isTechReqMet(r))));
-      if (branchNodes.length === 0) continue;
-      html += `
-        <h2 class="section-heading" style="color:${meta.color};">
-          <span>${meta.name}</span>
-        </h2>
-        <div class="section-grid">${branchNodes.map(renderTechRow).join('')}</div>
-      `;
+    if (visibleRows < rows.length) {
+      html += `<div style="text-align:center;font-size:11px;color:var(--muted);padding:6px;">Install upgrades above to reveal deeper circuit tiers...</div>`;
     }
 
-    const wrap = document.getElementById('tech-list-view');
+    const wrap = document.getElementById('upgrade-tree');
     wrap.innerHTML = html;
-    wrap.querySelectorAll('button[data-list-tid]').forEach(btn => {
-      btn.onclick = () => {
-        if (this.engine.buyTech(btn.dataset.listTid)) {
-          this._lastTechListSig = '';
-          this._lastTechDetailSig = '';
-          this.renderBuildPalette();
-          this.refreshTechList();
-          this.refreshHUD();
-          this.refreshTutorial();
-        }
-      };
-    });
-  }
-
-  buildTechTreeDOM() {
-    if (this.techDomBuilt) return;
-    this.techDomBuilt = true;
-    const layer = document.getElementById('tech-nodes-layer');
-    layer.innerHTML = TECH_TREE.map(t => `
-      <button class="tech-node branch-${t.branch}" id="tnode-${t.id}" data-tid="${t.id}" style="left:${t.x}px;top:${t.y}px;">
-        <div class="tech-node-name">${t.name}</div>
-        <div class="tech-node-lvl">
-          <span class="tn-lvl">0/${t.maxLevel}</span>
-          <span class="tn-cost"></span>
-        </div>
-      </button>
-    `).join('');
-
-    layer.querySelectorAll('.tech-node').forEach(el => {
-      el.addEventListener('click', () => {
-        const tid = el.dataset.tid;
-        if (!this.isMobile() && this.selectedTechId === tid && this.engine.canBuyTech(tid)) {
-          this.engine.buyTech(tid);
-          this._lastTechDetailSig = '';
-          this._lastTechListSig = '';
-          this.renderBuildPalette();
-          this.refreshTutorial();
-        }
-        this.selectedTechId = tid;
-        this.mobileTechSheetOpen = true;
-        this.refreshTechTree();
-      });
-      el.addEventListener('dblclick', () => {
-        const tid = el.dataset.tid;
-        if (this.engine.canBuyTech(tid)) {
-          this.engine.buyTech(tid);
-          this._lastTechDetailSig = '';
-          this._lastTechListSig = '';
-          this.renderBuildPalette();
-          this.refreshTechTree();
-          this.refreshTutorial();
+    wrap.querySelectorAll('[data-uid]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const uid = btn.dataset.uid;
+        if (this.engine.buyUpgrade(uid)) {
+          this.refreshUpgradeTree(true);
+          this.refreshMachines(true);
+          this.refreshFast();
+        } else if (!this.engine.hasUpgrade(uid) && !this.engine.isUpgradeReqMet(uid)) {
+          const reqs = UPGRADE_MAP[uid].req.map(r => UPGRADE_MAP[r].name).join(', ');
+          this.engine.notify(`Unlock ${reqs} first!`, 'info');
         }
       });
     });
   }
 
-  centerTechTree() {
-    const vp = document.getElementById('tech-viewport');
-    if (!vp) return;
-    const rect = vp.getBoundingClientRect();
-    const w = rect.width || 800;
-    const h = rect.height || 520;
-    this.treeZoom = Math.max(0.5, Math.min(0.95, Math.min(w / 1400, h / 900) * 1.15));
-    this.treePanX = Math.floor(w / 2 - 700 * this.treeZoom);
-    this.treePanY = Math.floor(h / 2 - 460 * this.treeZoom);
-    this.applyTechTransform();
-  }
+  // ---- TAB 3: NEURAL REBOOT PRESTIGE & MEDALS ----
+  refreshRebootTab() {
+    const e = this.engine;
+    const scroll = document.getElementById('reboot-scroll');
 
-  applyTechTransform() {
-    const st = document.getElementById('tech-stage');
-    if (st) st.style.transform = `translate(${this.treePanX}px, ${this.treePanY}px) scale(${this.treeZoom})`;
-  }
+    if (this.rebootSubTab === 'medals') {
+      const doneCount = Object.values(e.achievements).filter(Boolean).length;
+      const sig = `medals_${doneCount}_${Math.floor(e.stats.taps / 5)}_${e.reboots}`;
+      if (sig === this.lastRebootSig) return;
+      this.lastRebootSig = sig;
 
-  refreshTechTree() {
-    document.getElementById('tech-summary-lbl').textContent = `${this.engine.getUnlockedTechCount()}/${TECH_TREE.length - 1} UNLOCKED`;
+      const mins = Math.floor(e.stats.playTimeSec / 60);
+      const secs = Math.floor(e.stats.playTimeSec % 60);
 
-    const svg = document.getElementById('tech-svg');
-    const branchColors = { core: '#00f0ff', logistics: '#00f0ff', production: '#ffb000', power: '#ff2a6d', market: '#05ffa1' };
-
-    let paths = '';
-    for (const t of TECH_TREE) {
-      for (const reqId of t.req) {
-        const parent = TECH_MAP[reqId];
-        if (!parent) continue;
-        const unlocked = this.engine.techLvl(t.id) > 0;
-        const avail = this.engine.techLvl(reqId) > 0;
-        const col = unlocked ? branchColors[t.branch] : avail ? '#4b648a' : '#1b2638';
-        const w = unlocked ? 3 : 2;
-        const midX = (parent.x + t.x) / 2;
-        const d = `M ${parent.x} ${parent.y} L ${midX} ${parent.y} L ${midX} ${t.y} L ${t.x} ${t.y}`;
-        paths += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" ${avail && !unlocked ? 'stroke-dasharray="6 4"' : ''} />`;
-      }
-    }
-    svg.innerHTML = paths;
-
-    for (const t of TECH_TREE) {
-      const el = document.getElementById(`tnode-${t.id}`);
-      if (!el) continue;
-      const lvl = this.engine.techLvl(t.id);
-      const maxed = lvl >= t.maxLevel;
-      const reqMet = this.engine.isTechReqMet(t.id);
-      const afford = this.engine.canBuyTech(t.id);
-
-      el.classList.toggle('selected', this.selectedTechId === t.id);
-      el.classList.toggle('locked', !reqMet && lvl === 0);
-      el.classList.toggle('maxed', maxed);
-      el.classList.toggle('affordable', afford && !maxed);
-
-      el.querySelector('.tn-lvl').textContent = maxed ? 'MAXED' : `Lv.${lvl}/${t.maxLevel}`;
-      const costEl = el.querySelector('.tn-cost');
-      if (maxed) {
-        costEl.textContent = '✓';
-        costEl.style.color = branchColors[t.branch];
-      } else {
-        const c = this.engine.getTechCost(t.id);
-        costEl.textContent = `₡${fmt(c.credits)}`;
-        costEl.style.color = afford ? 'var(--nf-emerald)' : 'var(--nf-muted)';
-      }
-    }
-
-    const detail = document.getElementById('tech-detail');
-    detail.classList.toggle('mobile-closed', this.isMobile() && !this.mobileTechSheetOpen);
-
-    const sel = TECH_MAP[this.selectedTechId] || TECH_TREE[0];
-    const lvl = this.engine.techLvl(sel.id);
-    const maxed = lvl >= sel.maxLevel;
-    const reqMet = this.engine.isTechReqMet(sel.id);
-    const afford = this.engine.canBuyTech(sel.id);
-    const cost = this.engine.getTechCost(sel.id);
-    const col = branchColors[sel.branch];
-    const detailSig = `${sel.id}_${lvl}_${reqMet}_${afford}_${this.engine.credits >= cost.credits}_${this.engine.data >= cost.data}_${this.mobileTechSheetOpen}`;
-
-    if (detailSig !== this._lastTechDetailSig) {
-      this._lastTechDetailSig = detailSig;
-      detail.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-size:10px;letter-spacing:0.16em;color:${col};font-weight:800;text-transform:uppercase;">BRANCH // ${sel.branch}</span>
-          ${this.isMobile() ? `<button id="btn-close-tech-sheet" class="icon-btn" style="padding:2px 7px;">✕</button>` : ''}
+      scroll.innerHTML = `
+        <div class="card">
+          <div style="font-weight:900;color:var(--cyan);font-size:12px;">OPERATOR TELEMETRY</div>
+          <div class="stat-row"><span>Lifetime Credits:</span><strong style="color:var(--emerald)">₡${fmt(e.stats.lifetimeCredits)}</strong></div>
+          <div class="stat-row"><span>Total Machines Owned:</span><strong>${e.getTotalMachines()}</strong></div>
+          <div class="stat-row"><span>Factory Taps:</span><strong>${fmt(e.stats.taps)}</strong></div>
+          <div class="stat-row"><span>Golden Drones Blasted:</span><strong style="color:var(--gold)">${e.stats.goldenHits}</strong></div>
+          <div class="stat-row"><span>Neural Reboots:</span><strong style="color:var(--gold)">${e.reboots}</strong></div>
+          <div class="stat-row"><span>Offline Efficiency:</span><strong style="color:var(--cyan)">${Math.round(e.getOfflineEfficiency() * 100)}%</strong></div>
+          <div class="stat-row"><span>Playtime:</span><strong>${mins}m ${secs}s</strong></div>
         </div>
-        <div style="font-size:15px;font-weight:800;color:#fff;">${sel.name} <span style="font-size:11px;color:var(--nf-muted);font-weight:400;">Lv.${lvl}/${sel.maxLevel}</span></div>
-        <div class="cyber-card" style="font-size:12px;line-height:1.4;">${sel.desc}</div>
-        ${sel.req.length > 0 ? `
-          <div style="font-size:11px;color:var(--nf-muted);">
-            REQUIRES: ${sel.req.map(r => `<span style="color:${this.engine.techLvl(r) > 0 ? 'var(--nf-emerald)' : 'var(--nf-crimson)'}">${TECH_MAP[r].name}</span>`).join(', ')}
-          </div>
-        ` : ''}
-        ${!maxed ? `
-          <div class="cyber-card">
-            <div class="inspector-row"><span>Credits Cost:</span><strong style="color:${this.engine.credits >= cost.credits ? 'var(--nf-emerald)' : 'var(--nf-crimson)'}">₡${fmt(cost.credits)}</strong></div>
-            <div class="inspector-row"><span>Data Cost:</span><strong style="color:${this.engine.data >= cost.data ? 'var(--nf-cyan)' : 'var(--nf-crimson)'}">${fmt(cost.data)}Δ</strong></div>
-          </div>
-          <button id="btn-buy-tech" class="cyber-btn emerald" ${!afford ? 'disabled' : ''}>
-            ${!reqMet ? 'PREREQUISITE LOCKED' : afford ? 'INSTALL UPGRADE' : 'INSUFFICIENT RESOURCES'}
-          </button>
-        ` : `<div class="cyber-card highlight" style="text-align:center;color:var(--nf-emerald);font-weight:800;">UPGRADE INSTALLED // MAX LEVEL</div>`}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 7px;font-size:11px;font-weight:800;">
+          <span style="color:var(--emerald);">MEDALS (${doneCount}/${ACHIEVEMENTS.length})</span>
+          <span style="color:var(--gold);">BONUS: ${e.getAchievementMult().toFixed(2)}×</span>
+        </div>
+        <div class="grid-2">
+          ${ACHIEVEMENTS.map(a => {
+            const ok = !!e.achievements[a.id];
+            return `
+              <div class="medal-card ${ok ? 'unlocked' : ''}">
+                <div style="font-size:11px;font-weight:900;color:${ok ? 'var(--emerald)' : '#94a3b8'};">${ok ? '★ ' : '○ '}${a.name}</div>
+                <div style="font-size:10px;color:var(--muted);margin-top:2px;">${a.desc}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
       `;
-
-      const closeBtn = document.getElementById('btn-close-tech-sheet');
-      if (closeBtn) {
-        closeBtn.onclick = () => {
-          this.mobileTechSheetOpen = false;
-          this._lastTechDetailSig = '';
-          this.refreshTechTree();
-        };
-      }
-      const buyBtn = document.getElementById('btn-buy-tech');
-      if (buyBtn) {
-        buyBtn.onclick = () => {
-          if (this.engine.buyTech(sel.id)) {
-            this._lastTechDetailSig = '';
-            this._lastTechListSig = '';
-            this.renderBuildPalette();
-            this.refreshTechTree();
-            this.refreshHUD();
-            this.refreshTutorial();
-          }
-        };
-      }
+      return;
     }
-  }
 
-  // ---- CONTRACTS & MARKET TAB ----
-  refreshContractsTab() {
-    const repPct = Math.round((this.engine.stats.runContractsDone * 5) + (this.engine.stats.contractsDone * 1));
-    document.getElementById('corp-rep-label').textContent = `REP BONUS: +${repPct}% (${this.engine.stats.contractsDone} DONE)`;
+    // Neural Reboot sub-tab
+    const pending = e.getPendingShards();
+    const thresh = e.getRebootThreshold();
+    const pct = Math.min(100, Math.round((e.stats.runCredits / thresh) * 100));
+    const sig = `reb_${pending}_${e.shards}_${pct}_${Object.values(e.rebootUpgrades).join(',')}`;
+    if (sig === this.lastRebootSig) return;
+    this.lastRebootSig = sig;
 
-    const cGrid = document.getElementById('contracts-grid');
-    cGrid.innerHTML = this.engine.contracts.map((ct, idx) => {
-      const item = ITEMS[ct.itemId];
-      const pct = Math.min(100, Math.round((ct.progress / ct.target) * 100));
-      const ready = ct.progress >= ct.target;
-      const icon = SpriteAtlas.getIconDataURL('item', ct.itemId);
-      return `
-        <div class="cyber-card ${ready ? 'highlight' : ''}">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:11px;font-weight:800;color:${ct.corpColor};letter-spacing:0.1em;">${ct.corpName}</span>
-            <span style="font-size:11px;color:var(--nf-muted);">${pct}%</span>
+    const perShardPct = Math.round((0.10 + 0.10 * e.rebLvl('r_shard_power')) * 100);
+    const passivePct = Math.round((e.getShardPassiveMult() - 1) * 100);
+
+    scroll.innerHTML = `
+      <div class="card gold">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <strong style="color:var(--gold);font-size:14px;">NEURAL REBOOT</strong>
+          <strong style="color:var(--gold);font-size:13px;">${fmt(e.shards)} Ψ OWNED</strong>
+        </div>
+        <div style="font-size:11px;color:var(--muted);">
+          Reboot resets machines & run upgrades to claim permanent <strong style="color:var(--gold);">Ψ Neural Shards</strong>.
+          Every unspent Ψ gives <strong style="color:var(--emerald);">+${perShardPct}% income</strong> (active: <strong>+${fmt(passivePct)}%</strong>)!
+        </div>
+        <div>
+          <div class="stat-row" style="font-size:11px;margin-bottom:3px;">
+            <span>Run Cash: <strong>₡${fmt(e.stats.runCredits)}</strong> / ₡${fmt(thresh)}</span>
+            <span>${pct}%</span>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <img src="${icon}" class="pixel-img" style="width:28px;height:28px;background:#070a10;border:1px solid var(--nf-border);padding:3px;" />
-            <div>
-              <div style="font-weight:800;color:#fff;">Export ${fmt(ct.target)} ${item.name}</div>
-              <div style="font-size:11px;color:var(--nf-muted);">Progress: ${fmt(ct.progress)} / ${fmt(ct.target)}</div>
+          <div class="mile-track"><div class="mile-fill" style="width:${pct}%;background:var(--gold);"></div></div>
+        </div>
+        <button id="btn-do-reboot" class="action-btn" ${pending <= 0 ? 'disabled' : ''}>
+          ${pending > 0 ? `🌀 REBOOT & CLAIM +${fmt(pending)} Ψ SHARDS` : `EARN ₡${fmt(thresh)} TO UNLOCK REBOOT`}
+        </button>
+      </div>
+
+      <div style="font-size:11px;font-weight:900;color:var(--gold);letter-spacing:0.08em;margin:10px 0 7px;">
+        PERMANENT REBOOT PERKS (SPEND Ψ)
+      </div>
+      <div class="grid-2">
+        ${REBOOT_UPGRADES.map(u => {
+          const lvl = e.rebLvl(u.id);
+          const maxed = lvl >= u.maxLevel;
+          const cost = e.getRebootUpgradeCost(u.id);
+          const canBuy = !maxed && e.shards >= cost;
+          return `
+            <div class="card ${maxed ? 'done' : ''}" style="margin-bottom:0;">
+              <div style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;">
+                <strong style="font-size:12px;color:var(--gold);">${u.name}</strong>
+                <span style="font-size:10px;color:var(--muted);">${lvl}/${u.maxLevel}</span>
+              </div>
+              <div style="font-size:11px;color:var(--muted);flex:1;">${u.desc}</div>
+              <button class="action-btn" data-ruid="${u.id}" ${!canBuy ? 'disabled' : ''} style="padding:7px 8px;font-size:11px;">
+                ${maxed ? 'MAXED ✓' : `BUY (${fmt(cost)} Ψ)`}
+              </button>
             </div>
-          </div>
-          <div class="progress-track"><div class="progress-fill" style="width:${pct}%;background:${ready ? 'var(--nf-emerald)' : ct.corpColor}"></div></div>
-          <div style="font-size:11px;color:var(--nf-muted);">
-            Reward: <strong style="color:var(--nf-emerald)">+₡${fmt(ct.rewardCredits)}</strong> & <strong style="color:var(--nf-cyan)">+${fmt(ct.rewardData)}Δ</strong>
-          </div>
-          <button class="cyber-btn ${ready ? 'emerald' : ''}" data-cidx="${idx}" ${!ready ? 'disabled' : ''}>
-            ${ready ? 'CLAIM PAYOUT' : 'IN PROGRESS...'}
-          </button>
-        </div>
-      `;
-    }).join('');
-
-    cGrid.querySelectorAll('button[data-cidx]').forEach(btn => {
-      btn.onclick = () => {
-        this.engine.claimContract(Number(btn.dataset.cidx));
-        this.refreshContractsTab();
-        this.refreshHUD();
-      };
-    });
-
-    const surgeNote = document.getElementById('market-surge-note');
-    if (this.engine.activeSurge) {
-      const s = this.engine.activeSurge;
-      surgeNote.textContent = `SURGE: ${ITEMS[s.itemId].name} ×${s.mult.toFixed(1)} (${Math.ceil(s.remaining)}s)`;
-    } else {
-      surgeNote.textContent = this.engine.techLvl('tech_contracts') > 0 ? 'Next Market Surge incoming...' : 'Unlock Megacorp Uplink for 2×–4× Surges';
-    }
-
-    const sourceMap = {};
-    for (const def of Object.values(BUILDINGS)) {
-      if (def.output) {
-        const ins = Object.entries(def.inputs || {}).map(([k, v]) => `${v} ${ITEMS[k].name}`).join(' + ');
-        sourceMap[def.output] = ins ? `${def.name}: ${ins}` : `${def.name}`;
-      }
-    }
-
-    document.getElementById('market-tbody').innerHTML = ITEM_ORDER.map(id => {
-      const it = ITEMS[id];
-      const icon = SpriteAtlas.getIconDataURL('item', id);
-      const effVal = Math.round(it.value * this.engine.getCreditMult(id, true));
-      const effData = Math.round(it.dataValue * this.engine.getDataMult());
-      const surging = this.engine.activeSurge && this.engine.activeSurge.itemId === id;
-      return `
-        <tr style="${surging ? 'background:rgba(255,176,0,0.12);' : ''}">
-          <td>
-            <div style="display:flex;align-items:center;gap:6px;">
-              <img src="${icon}" class="pixel-img" style="width:18px;height:18px;" />
-              <strong style="color:${it.color}">${it.name}</strong>
-              ${surging ? '<span class="tab-badge amber">SURGE!</span>' : ''}
-            </div>
-          </td>
-          <td>T${it.tier}</td>
-          <td style="color:var(--nf-muted);">${sourceMap[id] || '-'}</td>
-          <td>₡${fmt(it.value)}</td>
-          <td style="color:var(--nf-emerald);font-weight:800;">₡${fmt(effVal)}</td>
-          <td style="color:var(--nf-cyan);">${fmt(effData)}Δ</td>
-          <td>${fmt(this.engine.stats.produced[id] || 0)}</td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  // ---- ASCENSION & CHALLENGES TAB ----
-  refreshAscensionTab() {
-    const thresh = this.engine.getAscensionThreshold();
-    const pending = this.engine.getPendingCores();
-    const pct = Math.min(100, Math.round((this.engine.stats.runCredits / thresh) * 100));
-
-    document.getElementById('asc-cores-avail').textContent = `${fmt(this.engine.cores)} Ω AVAILABLE`;
-
-    const hero = document.getElementById('ascension-hero');
-    hero.innerHTML = `
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
-        <div style="flex:1;min-width:220px;">
-          <div style="font-size:14px;font-weight:800;color:#facc15;letter-spacing:0.1em;">NEURAL ASCENSION // REBOOT</div>
-          <div style="color:var(--nf-muted);font-size:12px;margin-top:4px;">
-            Resets floor, Credits, Data & Tech Tree in exchange for permanent <strong style="color:#facc15;">Ascension Cores (Ω)</strong>.
-          </div>
-          <div style="margin-top:8px;">
-            <div class="inspector-row"><span>Run Earnings: <strong>₡${fmt(this.engine.stats.runCredits)}</strong> / ₡${fmt(thresh)}</span><span>${pct}%</span></div>
-            <div class="progress-track" style="margin-top:4px;"><div class="progress-fill" style="width:${pct}%;background:#facc15;"></div></div>
-          </div>
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:10px;color:var(--nf-muted);">CLAIM ON REBOOT</div>
-          <div style="font-size:24px;font-weight:800;color:#facc15;">+${fmt(pending)} Ω</div>
-          <button id="btn-do-ascend" class="cyber-btn amber" style="margin-top:6px;" ${pending <= 0 ? 'disabled' : ''}>
-            ${pending > 0 ? `ASCEND (+${fmt(pending)} Ω)` : `EARN ₡${fmt(thresh)}`}
-          </button>
-        </div>
+          `;
+        }).join('')}
       </div>
     `;
-    const ascBtn = document.getElementById('btn-do-ascend');
-    if (ascBtn) {
-      ascBtn.onclick = () => {
-        if (confirm(`Perform Neural Ascension to claim +${fmt(pending)} Ω Cores and reboot Sector-09?`)) {
-          this.engine.performAscension(null);
-          this.refreshAll();
-        }
-      };
-    }
 
-    const uGrid = document.getElementById('asc-upgrades-grid');
-    uGrid.innerHTML = ASCENSION_UPGRADES.map(u => {
-      const lvl = this.engine.ascLvl(u.id);
-      const maxed = lvl >= u.maxLevel;
-      const cost = this.engine.getAscUpgradeCost(u.id);
-      const canBuy = !maxed && this.engine.cores >= cost;
-      return `
-        <div class="cyber-card ${maxed ? 'highlight' : ''}">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;">
-            <strong style="color:#facc15;">${u.name}</strong>
-            <span style="font-size:11px;color:var(--nf-muted);">Lv.${lvl}/${u.maxLevel}</span>
-          </div>
-          <div style="font-size:12px;color:var(--nf-text);flex:1;">${u.desc}</div>
-          <button class="cyber-btn ${canBuy ? 'amber' : ''}" data-auid="${u.id}" ${!canBuy ? 'disabled' : ''}>
-            ${maxed ? 'MAXED' : `INSTALL (${fmt(cost)} Ω)`}
-          </button>
-        </div>
-      `;
-    }).join('');
-
-    uGrid.querySelectorAll('button[data-auid]').forEach(btn => {
-      btn.onclick = () => {
-        this.engine.buyAscUpgrade(btn.dataset.auid);
-        this.refreshAscensionTab();
-        this.refreshHUD();
-      };
-    });
-
-    const activeCh = this.engine.activeChallenge;
-    document.getElementById('active-challenge-lbl').textContent = activeCh
-      ? `ACTIVE: ${CHALLENGES.find(c => c.id === activeCh).name}`
-      : 'NO ACTIVE CHALLENGE';
-
-    const chGrid = document.getElementById('challenges-grid');
-    chGrid.innerHTML = CHALLENGES.map(ch => {
-      const done = this.engine.hasChallengeReward(ch.id);
-      const isCur = activeCh === ch.id;
-      const unlocked = this.engine.ascensions >= 1 || this.engine.totalCoresEarned >= 1;
-      return `
-        <div class="cyber-card ${done ? 'highlight' : ''}" style="${isCur ? 'border-color:var(--nf-crimson);' : ''}">
-          <div style="display:flex;justify-content:space-between;">
-            <strong style="color:${done ? 'var(--nf-emerald)' : 'var(--nf-crimson)'};">${ch.name}</strong>
-            <span style="font-size:11px;">${done ? '✓ CLEARED' : isCur ? '● RUNNING' : `₡${fmt(ch.goalCredits)}`}</span>
-          </div>
-          <div style="font-size:12px;color:#fda4af;">Rule: ${ch.rule}</div>
-          <div style="font-size:12px;color:var(--nf-emerald);">Reward: ${ch.rewardDesc}</div>
-          <button class="cyber-btn crimson" data-chid="${ch.id}" ${!unlocked || isCur ? 'disabled' : ''}>
-            ${!unlocked ? 'ASCEND ONCE TO UNLOCK' : isCur ? `EARN ₡${fmt(ch.goalCredits)} & ASCEND` : done ? 'REPLAY' : 'LAUNCH'}
-          </button>
-        </div>
-      `;
-    }).join('');
-
-    chGrid.querySelectorAll('button[data-chid]').forEach(btn => {
-      btn.onclick = () => {
-        const ch = CHALLENGES.find(c => c.id === btn.dataset.chid);
-        if (confirm(`Start ${ch.name}? This will reboot your current run under the challenge rules!`)) {
-          this.engine.performAscension(ch.id);
+    const rebBtn = document.getElementById('btn-do-reboot');
+    if (rebBtn) {
+      rebBtn.onclick = () => {
+        if (confirm(`Perform Neural Reboot to claim +${fmt(pending)} Ψ Shards?`)) {
+          this.engine.performReboot();
           this.refreshAll();
           this.switchTab('factory');
         }
       };
+    }
+
+    scroll.querySelectorAll('[data-ruid]').forEach(btn => {
+      btn.onclick = () => {
+        if (this.engine.buyRebootUpgrade(btn.dataset.ruid)) {
+          this.lastRebootSig = '';
+          this.refreshRebootTab();
+          this.refreshFast();
+        }
+      };
     });
   }
 
-  // ---- ARCHIVE & ACHIEVEMENTS TAB ----
-  refreshArchiveTab() {
-    const unlockedCount = Object.values(this.engine.achievements).filter(Boolean).length;
-    document.getElementById('ach-count-lbl').textContent = `${unlockedCount} / ${ACHIEVEMENTS.length}`;
-    document.getElementById('ach-bonus-lbl').textContent = `ACHIEVEMENT BONUS: ${this.engine.getAchievementMult().toFixed(2)}×`;
-
-    const mins = Math.floor(this.engine.stats.playTimeSec / 60);
-    const secs = Math.floor(this.engine.stats.playTimeSec % 60);
-    document.getElementById('stats-grid').innerHTML = `
-      <div class="cyber-card">
-        <div class="inspector-row"><span>Run Credits Earned:</span><strong class="val-credits">₡${fmt(this.engine.stats.runCredits)}</strong></div>
-        <div class="inspector-row"><span>Lifetime Credits:</span><strong class="val-credits">₡${fmt(this.engine.stats.lifetimeCredits)}</strong></div>
-        <div class="inspector-row"><span>Items Exported:</span><strong>${fmt(this.engine.stats.totalShipped)}</strong></div>
-        <div class="inspector-row"><span>Contracts Done:</span><strong>${this.engine.stats.contractsDone}</strong></div>
-      </div>
-      <div class="cyber-card">
-        <div class="inspector-row"><span>Machine Speed:</span><strong style="color:var(--nf-cyan)">${this.engine.getGlobalSpeedMult().toFixed(2)}×</strong></div>
-        <div class="inspector-row"><span>Belt Speed:</span><strong style="color:var(--nf-cyan)">${this.engine.getBeltSpeed().toFixed(2)}/s</strong></div>
-        <div class="inspector-row"><span>Offline Efficiency:</span><strong style="color:var(--nf-emerald)">${Math.round(this.engine.getOfflineEfficiency() * 100)}%</strong></div>
-        <div class="inspector-row"><span>Quality Crafted:</span><strong style="color:#facc15">${fmt(this.engine.stats.qualityCrafted)} (${this.engine.stats.mythicCrafted} Mythic)</strong></div>
-      </div>
-      <div class="cyber-card">
-        <div class="inspector-row"><span>Neural Ascensions:</span><strong style="color:#facc15">${this.engine.ascensions}</strong></div>
-        <div class="inspector-row"><span>Total Ω Earned:</span><strong style="color:#facc15">${fmt(this.engine.totalCoresEarned)} Ω</strong></div>
-        <div class="inspector-row"><span>Overdrives Fired:</span><strong style="color:var(--nf-crimson)">${this.engine.stats.overdrives}</strong></div>
-        <div class="inspector-row"><span>Playtime:</span><strong>${mins}m ${secs}s</strong></div>
-      </div>
-    `;
-
-    document.getElementById('ach-grid').innerHTML = ACHIEVEMENTS.map(a => {
-      const done = !!this.engine.achievements[a.id];
-      return `
-        <div class="ach-card ${done ? 'unlocked' : ''}">
-          <div style="font-weight:800;color:${done ? 'var(--nf-emerald)' : '#94a3b8'};font-size:12px;">
-            ${done ? '★ ' : '○ '}${a.name}
-          </div>
-          <div style="font-size:11px;color:var(--nf-muted);margin-top:3px;">${a.desc}</div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  // ---- PERIODIC HUD REFRESH ----
-  refreshHUD() {
+  // ---- FAST HUD TICK (~8Hz) ----
+  refreshFast() {
     const e = this.engine;
     document.getElementById('hud-credits').textContent = `₡${fmt(e.credits)}`;
-    document.getElementById('hud-cps').textContent = `+${fmt(e.creditsPerSec)}/s`;
-    document.getElementById('hud-data').textContent = `${fmt(e.data)}Δ`;
-    document.getElementById('hud-dps').textContent = `+${fmt(e.dataPerSec)}/s`;
+    document.getElementById('hud-cps').textContent = `+₡${fmt(e.getTotalCps())}/s`;
 
-    const pwrEl = document.getElementById('hud-power');
-    pwrEl.textContent = `${e.powerUsed}/${e.powerGen}MW`;
-    pwrEl.className = `metric-val ${e.powerEff < 0.99 ? 'val-power-bad' : 'val-power-ok'}`;
-
-    // Progressive Thermals visibility
-    const heatChip = document.getElementById('hud-heat-chip');
-    if (e.isThermalsVisible()) {
-      heatChip.style.display = 'flex';
-      const heatEl = document.getElementById('hud-heat');
-      if (e.netHeat <= 0) {
-        heatEl.textContent = `${e.netHeat}° CRYO`;
-        heatEl.className = 'metric-val val-heat-cool';
-      } else if (e.netHeat > 35) {
-        heatEl.textContent = `+${e.netHeat}° HOT`;
-        heatEl.className = 'metric-val val-heat-warn';
-      } else {
-        heatEl.textContent = `+${e.netHeat}° OK`;
-        heatEl.className = 'metric-val';
-      }
+    const fr = document.getElementById('hud-frenzy');
+    if (e.frenzyTimer > 0) {
+      fr.style.display = 'inline-block';
+      fr.textContent = `🔥 ${e.frenzyMult}× (${Math.ceil(e.frenzyTimer)}s)`;
     } else {
-      heatChip.style.display = 'none';
+      fr.style.display = 'none';
     }
 
-    const coreChip = document.getElementById('hud-cores-chip');
-    if (e.cores > 0 || e.ascensions > 0 || e.stats.runCredits >= 50000) {
-      coreChip.style.display = 'flex';
-      document.getElementById('hud-cores').textContent = `${fmt(e.cores)} Ω`;
+    const sp = document.getElementById('hud-shards');
+    if (e.shards > 0 || e.reboots > 0) {
+      sp.style.display = 'block';
+      sp.textContent = `${fmt(e.shards)} Ψ`;
     } else {
-      coreChip.style.display = 'none';
+      sp.style.display = 'none';
     }
 
-    // Progressive Tab Visibility + Unlock Toast Announcements
-    ['contracts', 'ascension', 'archive'].forEach(tab => {
-      const vis = e.isTabVisible(tab);
-      const btn = document.querySelector(`.nav-tab[data-tab="${tab}"]`);
-      if (btn) btn.classList.toggle('hidden-tab', !vis);
-      if (vis && !this._announcedTabs[tab]) {
-        this._announcedTabs[tab] = true;
-        const names = { contracts: 'MEGACORP CONTRACTS & MARKET', ascension: 'NEURAL ASCENSION', archive: 'STATS & ACHIEVEMENTS' };
-        e.notify(`NEW TAB UNLOCKED: ${names[tab]}!`, 'tech');
-      }
-    });
+    // Auto-buy pill visibility
+    const ab = document.getElementById('btn-autobuy');
+    const hasAuto = e.hasUpgrade('u_autobuy_1') || e.hasUpgrade('u_autobuy_2') || e.rebLvl('r_keep_auto') > 0;
+    ab.style.display = hasAuto ? 'inline-block' : 'none';
+    ab.textContent = e.autoBuyEnabled ? 'AUTO: ON' : 'AUTO: OFF';
+    ab.classList.toggle('active', e.autoBuyEnabled);
 
-    // Overdrive button
-    const odBtn = document.getElementById('btn-overdrive');
-    const odFill = document.getElementById('overdrive-fill');
-    const odText = document.getElementById('overdrive-text');
-    const mobile = this.isMobile();
-    if (e.overdriveActive > 0) {
-      odBtn.disabled = false;
-      odBtn.classList.add('active-surge');
-      odFill.style.width = `${Math.round((e.overdriveActive / e.overdriveMaxDur) * 100)}%`;
-      odText.textContent = mobile
-        ? `🔥 ${e.getOverdriveMult().toFixed(1)}× (${Math.ceil(e.overdriveActive)}s)`
-        : `🔥 SURGE ${e.getOverdriveMult().toFixed(1)}× (${e.overdriveActive.toFixed(1)}s)`;
-    } else {
-      odBtn.classList.remove('active-surge');
-      odBtn.disabled = e.overdriveCharge < 25;
-      odFill.style.width = `${Math.round(e.overdriveCharge)}%`;
-      odText.textContent = e.overdriveCharge >= 25
-        ? (mobile ? `⚡ SURGE ${Math.round(e.overdriveCharge)}%` : `⚡ OVERDRIVE ${Math.round(e.overdriveCharge)}%`)
-        : `${Math.round(e.overdriveCharge)}%`;
-    }
+    // Bottom nav badges
+    const availUpg = UPGRADE_TREE.filter(u => e.canBuyUpgrade(u.id)).length;
+    const bu = document.getElementById('badge-upg');
+    bu.style.display = availUpg > 0 ? 'inline-block' : 'none';
+    bu.textContent = availUpg;
 
-    // Market Surge banner
-    const sb = document.getElementById('surge-banner');
-    if (e.activeSurge) {
-      sb.style.display = 'flex';
-      sb.textContent = `📈 ${ITEMS[e.activeSurge.itemId].short} ×${e.activeSurge.mult.toFixed(1)} (${Math.ceil(e.activeSurge.remaining)}s)`;
-    } else {
-      sb.style.display = 'none';
-    }
+    const pending = e.getPendingShards();
+    const br = document.getElementById('badge-reb');
+    br.style.display = pending > 0 ? 'inline-block' : 'none';
+    br.textContent = `+${fmt(pending)}Ψ`;
 
-    // Tab Badges
-    const availTechs = TECH_TREE.filter(t => e.canBuyTech(t.id)).length;
-    const bt = document.getElementById('badge-tech');
-    bt.style.display = availTechs > 0 ? 'inline-block' : 'none';
-    bt.textContent = availTechs;
+    // Active tab live updates
+    if (this.activeTab === 'factory') this.refreshMachines(false);
+    else if (this.activeTab === 'upgrades') this.refreshUpgradeTree(false);
+    else if (this.activeTab === 'reboot') this.refreshRebootTab();
 
-    const readyContracts = e.contracts.filter(c => c.progress >= c.target).length;
-    const bc = document.getElementById('badge-contracts');
-    bc.style.display = readyContracts > 0 ? 'inline-block' : 'none';
-    bc.textContent = readyContracts;
-
-    const pendingCores = e.getPendingCores();
-    const ba = document.getElementById('badge-asc');
-    ba.style.display = pendingCores > 0 ? 'inline-block' : 'none';
-    ba.textContent = `+${fmt(pendingCores)}Ω`;
-
-    // Update affordable styling on build cards
-    document.querySelectorAll('.build-card').forEach(card => {
-      const bid = card.dataset.bid;
-      const costEl = card.querySelector('.build-cost');
-      if (costEl && e.isBuildingUnlocked(bid)) {
-        const cost = e.getBuildingCost(bid);
-        costEl.textContent = `₡${fmt(cost)}`;
-        costEl.classList.toggle('cant', e.credits < cost);
-      }
-    });
-
-    // Throttled secondary panel updates
-    const now = performance.now();
-    if (!this._lastSecondaryRefresh || now - this._lastSecondaryRefresh >= 650) {
-      this._lastSecondaryRefresh = now;
-      if (this.activeTab === 'tech') {
-        if (this.techViewMode === 'list') this.refreshTechList();
-        else this.refreshTechTree();
-      } else if (this.activeTab === 'contracts') this.refreshContractsTab();
-      else if (this.activeTab === 'ascension') this.refreshAscensionTab();
-      else if (this.activeTab === 'archive') this.refreshArchiveTab();
-      else this.renderInspector();
-    }
-
-    this.renderToasts();
-  }
-
-  renderToasts() {
+    // Toasts
     const now = Date.now();
-    this.engine.toasts = this.engine.toasts.filter(t => now - t.time < 4200);
-    const sig = this.engine.toasts.map(t => t.id).join(',');
-    if (sig === this.lastRenderedToasts) return;
-    this.lastRenderedToasts = sig;
-    document.getElementById('toast-stack').innerHTML = this.engine.toasts
-      .map(t => `<div class="toast ${t.kind}">${t.text}</div>`)
-      .join('');
+    e.toasts = e.toasts.filter(t => now - t.time < 3600);
+    const tSig = e.toasts.map(t => t.id).join(',');
+    if (tSig !== this.lastToastSig) {
+      this.lastToastSig = tSig;
+      document.getElementById('toast-stack').innerHTML = e.toasts
+        .map(t => `<div class="toast ${t.kind}">${t.text}</div>`)
+        .join('');
+    }
   }
 
   showOfflineModal(rep) {
     const mins = Math.floor(rep.elapsed / 60);
     const hrs = Math.floor(mins / 60);
-    const timeStr = hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m ${Math.floor(rep.elapsed % 60)}s`;
-    document.getElementById('offline-body').innerHTML = `
-      <div>Welcome back, Operator. Sector-09 ran autonomously for <strong>${timeStr}</strong> at <strong style="color:var(--nf-cyan)">${Math.round(rep.eff * 100)}%</strong> efficiency.</div>
-      <div class="cyber-card" style="margin-top:10px;">
-        <div class="inspector-row"><span>Offline Credits:</span><strong class="val-credits">+₡${fmt(rep.offCredits)}</strong></div>
-        <div class="inspector-row"><span>Offline Data:</span><strong class="val-data">+${fmt(rep.offData)}Δ</strong></div>
-      </div>
+    const tStr = hrs > 0 ? `${hrs}h ${mins % 60}m` : `${mins}m ${Math.floor(rep.elapsed % 60)}s`;
+    document.getElementById('off-body').innerHTML = `
+      <div>Your Sector-09 factory kept producing while you were away for <strong>${tStr}</strong> (${Math.round(rep.eff * 100)}% offline speed):</div>
+      <div style="font-size:22px;font-weight:900;color:var(--emerald);text-align:center;margin:10px 0;">+₡${fmt(rep.earned)}</div>
     `;
-    document.getElementById('offline-modal').classList.add('open');
+    document.getElementById('off-modal').classList.add('open');
   }
 
   refreshAll() {
-    this.renderBuildPalette();
-    this.renderInspector();
-    this.refreshTutorial();
-    if (this.techViewMode === 'list') this.refreshTechList();
-    else this.refreshTechTree();
-    this.refreshHUD();
+    this.lastMachineSig = '';
+    this.lastTreeSig = '';
+    this.lastRebootSig = '';
+    this.refreshMachines(true);
+    this.refreshUpgradeTree(true);
+    if (this.activeTab === 'reboot') this.refreshRebootTab();
+    this.refreshFast();
   }
 }

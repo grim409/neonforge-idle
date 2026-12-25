@@ -1,5 +1,11 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Pixel-Art Canvas Renderer & WebAudio Cyberpunk SFX
+// NEONFORGE // SECTOR-09 — Live Animated Cyberpunk Pixel-Art Factory Diorama
+// Renders a crisp low-res logical pixel scene (260x136) scaled nearest-neighbor:
+//  - Parallax Neo-Tokyo rainy skyline, neon signs, flying sky-cars
+//  - Interactive Golden Glitch Drone (tap in sky to laser-blast for frenzy!)
+//  - Cutaway factory bay with machines physically appearing as you unlock them
+//  - Animated conveyor belt, robotic loader arms, cargo drones, laser portal
+//  - Hold-or-Tap Overclock Turbo right on the factory canvas!
 // ============================================================================
 
 const SFX = (() => {
@@ -16,7 +22,7 @@ const SFX = (() => {
     return ctx;
   }
 
-  function tone(freq, dur, type = 'square', vol = 0.05, slideTo = null) {
+  function tone(freq, dur, type = 'square', vol = 0.04, slideTo = null) {
     const c = ensure();
     if (!c) return;
     const now = c.currentTime;
@@ -39,576 +45,624 @@ const SFX = (() => {
     play(kind) {
       if (!enabled) return;
       switch (kind) {
-        case 'place':
-          tone(280, 0.06, 'square', 0.045, 520);
+        case 'tap':
+          tone(360 + Math.random() * 90, 0.045, 'triangle', 0.045, 620);
           break;
-        case 'remove':
-          tone(340, 0.08, 'sawtooth', 0.04, 140);
-          break;
-        case 'click':
-          tone(640, 0.035, 'square', 0.03, 760);
-          break;
-        case 'crank':
-          tone(420, 0.05, 'triangle', 0.05, 880);
+        case 'buy':
+          tone(440, 0.06, 'square', 0.04, 660);
           break;
         case 'upgrade':
-          tone(440, 0.08, 'square', 0.045);
-          setTimeout(() => tone(660, 0.09, 'square', 0.045), 65);
-          setTimeout(() => tone(880, 0.14, 'triangle', 0.05), 130);
+          tone(523, 0.07, 'square', 0.04);
+          setTimeout(() => tone(659, 0.08, 'square', 0.04), 60);
+          setTimeout(() => tone(880, 0.13, 'triangle', 0.05), 120);
           break;
-        case 'contract':
-          tone(523, 0.08, 'triangle', 0.05);
-          setTimeout(() => tone(659, 0.08, 'triangle', 0.05), 75);
-          setTimeout(() => tone(784, 0.10, 'triangle', 0.05), 150);
-          setTimeout(() => tone(1046, 0.18, 'square', 0.04), 225);
+        case 'milestone':
+          tone(587, 0.08, 'triangle', 0.05);
+          setTimeout(() => tone(880, 0.08, 'triangle', 0.05), 75);
+          setTimeout(() => tone(1174, 0.16, 'square', 0.04), 150);
           break;
-        case 'overdrive':
-          tone(120, 0.35, 'sawtooth', 0.06, 480);
-          setTimeout(() => tone(240, 0.25, 'square', 0.04, 720), 100);
+        case 'golden':
+          tone(220, 0.12, 'sawtooth', 0.05, 880);
+          setTimeout(() => tone(660, 0.10, 'triangle', 0.05, 1320), 90);
+          setTimeout(() => tone(1046, 0.22, 'square', 0.045), 180);
+          break;
+        case 'reboot':
+          tone(140, 0.4, 'sawtooth', 0.055, 560);
+          setTimeout(() => tone(560, 0.3, 'triangle', 0.05, 1120), 160);
           break;
       }
     }
   };
 })();
 
-class FactoryRenderer {
-  constructor(canvas, engine, hooks) {
+class DioramaRenderer {
+  constructor(canvas, engine, onInteract) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.engine = engine;
-    this.hooks = hooks || {}; // { getTool, getDir, onInspect, onHover, onBuildChange }
-    this.tileSize = 56;
-    this.offsetX = 16;
-    this.offsetY = 16;
-    this.hoverTile = null;
-    this.selectedTile = null;
-    this.dragging = false;
-    this.dragButton = 0;
-    this.lastDragTile = null;
-    this.animClock = 0;
+    this.onInteract = onInteract;
+
+    // Low-res pixel art offscreen buffer for razor-sharp retro-cyberpunk aesthetic
+    this.LW = 264;
+    this.LH = 136;
+    this.buf = document.createElement('canvas');
+    this.buf.width = this.LW;
+    this.buf.height = this.LH;
+    this.bctx = this.buf.getContext('2d');
+    this.bctx.imageSmoothingEnabled = false;
+
+    this.clock = 0;
+    this.beltScroll = 0;
+    this.holding = false;
+    this.holdAccum = 0;
+    this.lastTapPos = { x: 132, y: 102 };
+    this.laserBeam = null; // { x1, y1, x2, y2, life }
+
+    // Procedural city skyline buildings
+    this.skyline = [];
+    let bx = 0;
+    let seed = 42;
+    const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    while (bx < this.LW + 20) {
+      const w = 14 + Math.floor(rand() * 20);
+      const h = 24 + Math.floor(rand() * 38);
+      const wins = [];
+      for (let wy = 4; wy < h - 4; wy += 4) {
+        for (let wx = 2; wx < w - 3; wx += 4) {
+          if (rand() < 0.48) {
+            const c = rand() < 0.55 ? '#00f0ff' : rand() < 0.8 ? '#ffb000' : '#ff2a6d';
+            wins.push({ wx, wy, c, blink: rand() < 0.12 });
+          }
+        }
+      }
+      this.skyline.push({ x: bx, w, h, wins, antenna: rand() < 0.45, shade: rand() < 0.5 ? '#0c1322' : '#10192b' });
+      bx += w - 2;
+    }
+
+    // Raindrops
+    this.rain = Array.from({ length: 34 }, () => ({
+      x: Math.random() * this.LW,
+      y: Math.random() * 70,
+      spd: 45 + Math.random() * 35
+    }));
+
+    // Distant flying sky-cars
+    this.cars = [
+      { x: 20, y: 22, vx: 22, c: '#00f0ff' },
+      { x: 180, y: 34, vx: -18, c: '#ff2a6d' },
+      { x: 90, y: 15, vx: 14, c: '#ffb000' }
+    ];
+
+    // Conveyor belt items
+    this.beltItems = [];
+    this.itemSpawnAccum = 0;
+    this.portalFlash = 0;
+
+    // Sky cargo drones (unlocked via Upgrade Tree)
+    this.factoryDrones = [
+      { x: 40, y: 74, dir: 1, spd: 32 },
+      { x: 180, y: 80, dir: -1, spd: 26 }
+    ];
+
+    // Particles & floating numbers in logical coordinates
+    this.particles = [];
+    this.popups = [];
+
     this.bindInput();
+  }
+
+  screenToLogical(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = ((clientX - rect.left) / rect.width) * this.LW;
+    const y = ((clientY - rect.top) / rect.height) * this.LH;
+    return { x, y };
+  }
+
+  bindInput() {
+    this.canvas.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const pos = this.screenToLogical(e.clientX, e.clientY);
+      this.lastTapPos = pos;
+
+      // Check if player tapped the Golden Glitch Drone!
+      const gd = this.engine.goldenDrone;
+      if (gd && Math.hypot(pos.x - gd.x, pos.y - gd.y) <= 26) {
+        const res = this.engine.hitGoldenDrone();
+        if (res) {
+          this.laserBeam = { x1: 132, y1: 62, x2: gd.x, y2: gd.y, life: 0.35 };
+          this.spawnSparks(gd.x, gd.y, '#facc15', 16);
+          this.spawnSparks(gd.x, gd.y, '#ff2a6d', 10);
+          this.spawnPopup(gd.x, gd.y - 4, res.shortLabel, '#facc15');
+          if (this.onInteract) this.onInteract();
+          return;
+        }
+      }
+
+      this.holding = true;
+      this.holdAccum = 0;
+      this.doTapAction(pos.x, pos.y);
+    });
+
+    this.canvas.addEventListener('pointermove', e => {
+      if (this.holding) {
+        this.lastTapPos = this.screenToLogical(e.clientX, e.clientY);
+      }
+    });
+
+    const stopHold = () => { this.holding = false; };
+    window.addEventListener('pointerup', stopHold);
+    window.addEventListener('pointercancel', stopHold);
+  }
+
+  doTapAction(lx, ly) {
+    const res = this.engine.tapFactory();
+    const color = res.crit ? '#facc15' : '#00f0ff';
+    this.spawnSparks(lx, ly, color, res.crit ? 10 : 5);
+    this.spawnPopup(lx, Math.max(20, ly - 6), `${res.crit ? '★' : '+'}₡${fmt(res.amount)}`, color);
+    this.spawnBeltItem(null, res.crit);
+    if (this.onInteract) this.onInteract();
+  }
+
+  spawnBeltItem(machineId = null, isCrit = false) {
+    if (this.beltItems.length > 22) return;
+    let id = machineId;
+    if (!id) {
+      const owned = MACHINES.filter(m => (this.engine.machines[m.id] || 0) > 0);
+      const pick = owned.length > 0 ? owned[Math.floor(Math.random() * owned.length)] : MACHINES[0];
+      id = pick.id;
+    }
+    this.beltItems.push({
+      id,
+      x: 16 + Math.random() * 16,
+      y: 100 + (Math.random() < 0.5 ? 0 : 1),
+      crit: isCrit || (Math.random() < this.engine.getCritChance())
+    });
+  }
+
+  spawnSparks(x, y, color, count = 6) {
+    if (this.particles.length > 90) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 18 + Math.random() * 48;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 15,
+        color,
+        life: 0.3 + Math.random() * 0.25,
+        maxLife: 0.55
+      });
+    }
+  }
+
+  spawnPopup(x, y, text, color) {
+    if (this.popups.length > 14) this.popups.shift();
+    this.popups.push({
+      x: Math.max(22, Math.min(this.LW - 26, x)),
+      y,
+      text,
+      color,
+      life: 0.85,
+      maxLife: 0.85
+    });
   }
 
   resize() {
     const parent = this.canvas.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
+    const w = Math.max(260, Math.floor(rect.width));
+    const h = Math.max(130, Math.floor(rect.height));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(320, Math.floor(rect.width));
-    const h = Math.max(260, Math.floor(rect.height));
     if (this.canvas.width !== w * dpr || this.canvas.height !== h * dpr) {
       this.canvas.width = w * dpr;
       this.canvas.height = h * dpr;
-      this.canvas.style.width = w + 'px';
-      this.canvas.style.height = h + 'px';
     }
-    this.viewW = w;
-    this.viewH = h;
-    this.dpr = dpr;
-
-    // Fit grid cleanly with tighter margin on mobile screens
-    const padX = w < 520 ? 10 : 28;
-    const padY = h < 360 ? 18 : 26;
-    const maxTileW = (w - padX * 2) / this.engine.gridW;
-    const maxTileH = (h - padY * 2) / this.engine.gridH;
-    const raw = Math.max(24, Math.min(72, Math.floor(Math.min(maxTileW, maxTileH))));
-    this.tileSize = raw;
-    this.offsetX = Math.floor((w - this.tileSize * this.engine.gridW) / 2);
-    this.offsetY = Math.floor((h - this.tileSize * this.engine.gridH) / 2) + 4;
   }
 
-  screenToTile(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    const tx = Math.floor((px - this.offsetX) / this.tileSize);
-    const ty = Math.floor((py - this.offsetY) / this.tileSize);
-    if (!this.engine.inBounds(tx, ty)) return null;
-    return { x: tx, y: ty };
+  px(x, y, col, w = 1, h = 1) {
+    this.bctx.fillStyle = col;
+    this.bctx.fillRect(x | 0, y | 0, w | 0, h | 0);
   }
 
-  bindInput() {
-    this.canvas.addEventListener('contextmenu', e => e.preventDefault());
+  updateVisuals(dt) {
+    const eng = this.engine;
+    this.clock += dt;
 
-    this.canvas.addEventListener('pointerdown', e => {
-      const tile = this.screenToTile(e.clientX, e.clientY);
-      if (!tile) return;
-      this.dragging = true;
-      this.dragButton = e.button;
-      this.lastDragTile = tile;
-
-      if (e.button === 2) {
-        this.engine.removeBuilding(tile.x, tile.y);
-        if (this.hooks.onBuildChange) this.hooks.onBuildChange();
-        return;
+    // Hold-to-overclock continuous pulse (like Egg, Inc.!)
+    if (this.holding) {
+      this.holdAccum += dt;
+      if (this.holdAccum >= 0.16) {
+        this.holdAccum -= 0.16;
+        this.doTapAction(this.lastTapPos.x, this.lastTapPos.y);
       }
+    }
 
-      const tool = this.hooks.getTool ? this.hooks.getTool() : 'inspect';
-      if (tool === 'demolish') {
-        this.engine.removeBuilding(tile.x, tile.y);
-        if (this.hooks.onBuildChange) this.hooks.onBuildChange();
-        return;
+    // Auto-pulse visual feedback
+    if (eng.didAutoPulseVisual) {
+      eng.didAutoPulseVisual = false;
+      this.spawnBeltItem();
+    }
+
+    // Belt speed responds dynamically to Combo + Frenzy + Upgrades
+    const beltTier = eng.hasUpgrade('u_belt_2') ? 2 : eng.hasUpgrade('u_belt_1') ? 1 : 0;
+    const speedMult = (1 + beltTier * 0.35) * (1 + (eng.combo - 1) * 0.25) * (eng.frenzyTimer > 0 ? 1.8 : 1);
+    const beltPxPerSec = 36 * speedMult;
+    this.beltScroll = (this.beltScroll + beltPxPerSec * dt) % 12;
+
+    // Spawn conveyor items proportional to owned machines
+    const totalOwned = eng.getTotalMachines();
+    if (totalOwned > 0) {
+      const rate = Math.min(5.5, 0.7 + Math.log2(totalOwned + 1) * 0.85) * (eng.frenzyTimer > 0 ? 1.6 : 1);
+      this.itemSpawnAccum += rate * dt;
+      if (this.itemSpawnAccum >= 1) {
+        this.itemSpawnAccum -= 1;
+        this.spawnBeltItem();
       }
+    }
 
-      const existing = this.engine.grid[tile.y][tile.x].building;
-      if (tool === 'inspect' || (this.engine.tutorialStep === 0 && existing)) {
-        this.selectedTile = tile;
-        this.engine.manualBoostTile(tile.x, tile.y);
-        if (this.hooks.onInspect) this.hooks.onInspect(tile);
-        return;
+    // Move belt items into right-side Laser Export Portal
+    for (let i = this.beltItems.length - 1; i >= 0; i--) {
+      const it = this.beltItems[i];
+      it.x += beltPxPerSec * dt;
+      if (it.x >= 224) {
+        this.portalFlash = 1.0;
+        const m = MACHINE_MAP[it.id];
+        this.spawnSparks(228, 105, it.crit ? '#facc15' : (m ? m.color : '#05ffa1'), it.crit ? 7 : 3);
+        this.beltItems.splice(i, 1);
       }
+    }
 
-      // Placing a building
-      const dir = this.hooks.getDir ? this.hooks.getDir() : 0;
-      const res = this.engine.placeBuilding(tile.x, tile.y, tool, dir);
-      if (!res.ok) {
-        this.selectedTile = tile;
-        if (existing) this.engine.manualBoostTile(tile.x, tile.y);
-        if (res.reason) this.engine.spawnPopup(tile.x + 0.5, tile.y + 0.3, res.reason, '#ff2a6d');
-        if (this.hooks.onInspect) this.hooks.onInspect(tile);
-      } else {
-        this.selectedTile = tile;
-        if (this.hooks.onBuildChange) this.hooks.onBuildChange();
-        if (this.hooks.onInspect) this.hooks.onInspect(tile);
+    if (this.portalFlash > 0) this.portalFlash = Math.max(0, this.portalFlash - dt * 4);
+    if (this.laserBeam) {
+      this.laserBeam.life -= dt;
+      if (this.laserBeam.life <= 0) this.laserBeam = null;
+    }
+
+    // Rain & sky-cars
+    for (const r of this.rain) {
+      r.y += r.spd * dt;
+      r.x -= r.spd * 0.22 * dt;
+      if (r.y > 62) { r.y = -4; r.x = Math.random() * (this.LW + 20); }
+    }
+    for (const car of this.cars) {
+      car.x += car.vx * dt;
+      if (car.vx > 0 && car.x > this.LW + 12) car.x = -12;
+      if (car.vx < 0 && car.x < -12) car.x = this.LW + 12;
+    }
+
+    // Factory cargo drones
+    if (eng.hasUpgrade('u_sky_drones') || (eng.machines.drone_foundry || 0) > 0) {
+      for (const dr of this.factoryDrones) {
+        dr.x += dr.dir * dr.spd * dt;
+        if (dr.x > 218) dr.dir = -1;
+        if (dr.x < 24) dr.dir = 1;
       }
-    });
+    }
 
-    this.canvas.addEventListener('pointermove', e => {
-      const tile = this.screenToTile(e.clientX, e.clientY);
-      this.hoverTile = tile;
-      if (this.hooks.onHover) this.hooks.onHover(tile, e.clientX, e.clientY);
-
-      if (!this.dragging || !tile) return;
-      if (this.lastDragTile && this.lastDragTile.x === tile.x && this.lastDragTile.y === tile.y) return;
-
-      const prev = this.lastDragTile;
-      this.lastDragTile = tile;
-
-      if (this.dragButton === 2) {
-        this.engine.removeBuilding(tile.x, tile.y);
-        if (this.hooks.onBuildChange) this.hooks.onBuildChange();
-        return;
-      }
-
-      const tool = this.hooks.getTool ? this.hooks.getTool() : 'inspect';
-      if (tool === 'demolish') {
-        this.engine.removeBuilding(tile.x, tile.y);
-        if (this.hooks.onBuildChange) this.hooks.onBuildChange();
-      } else if (tool === 'belt' && prev) {
-        // Smart drag-to-route belts!
-        const dx = tile.x - prev.x;
-        const dy = tile.y - prev.y;
-        let dragDir = this.hooks.getDir ? this.hooks.getDir() : 0;
-        if (Math.abs(dx) >= Math.abs(dy)) dragDir = dx > 0 ? 0 : 2;
-        else dragDir = dy > 0 ? 1 : 3;
-
-        // Re-orient previous belt toward current dragged tile
-        const pb = this.engine.grid[prev.y][prev.x].building;
-        if (pb && pb.type === 'belt') pb.dir = dragDir;
-
-        // Place current belt facing dragDir
-        this.engine.placeBuilding(tile.x, tile.y, 'belt', dragDir);
-        if (this.hooks.setDir) this.hooks.setDir(dragDir);
-        if (this.hooks.onBuildChange) this.hooks.onBuildChange();
-      }
-    });
-
-    window.addEventListener('pointerup', () => {
-      this.dragging = false;
-      this.lastDragTile = null;
-    });
-
-    this.canvas.addEventListener('pointerleave', () => {
-      this.hoverTile = null;
-      if (this.hooks.onHover) this.hooks.onHover(null, 0, 0);
-    });
+    // Particles & popups
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 80 * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const p = this.popups[i];
+      p.y -= 18 * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.popups.splice(i, 1);
+    }
   }
 
   render(dt) {
     this.resize();
-    this.animClock += dt;
-    const ctx = this.ctx;
+    this.updateVisuals(dt);
+
     const eng = this.engine;
-    const ts = this.tileSize;
-    const ox = this.offsetX;
-    const oy = this.offsetY;
+    const bctx = this.bctx;
+    const t = this.clock;
+    const frenzy = eng.frenzyTimer > 0;
 
-    ctx.save();
-    ctx.scale(this.dpr, this.dpr);
-    ctx.imageSmoothingEnabled = false;
+    // 1. Sky backdrop (subtle frenzy crimson/gold glow when Frenzy active!)
+    this.px(0, 0, '#050811', this.LW, 64);
+    this.px(0, 26, '#091020', this.LW, 38);
+    this.px(0, 44, frenzy ? '#211124' : '#0f1b30', this.LW, 20);
 
-    // 1. Deep cyberpunk industrial backdrop
-    ctx.fillStyle = '#070a10';
-    ctx.fillRect(0, 0, this.viewW, this.viewH);
+    // Subtle cyberpunk moon/holo-orb
+    this.px(214, 10, frenzy ? '#591632' : '#0b2538', 18, 18);
+    this.px(216, 12, frenzy ? '#ff2a6d' : '#0e4c66', 14, 14);
+    this.px(218, 14, frenzy ? '#fda4af' : '#187594', 10, 4);
 
-    // Subtle sub-deck circuit traces outside the floor frame
-    const gwPx = eng.gridW * ts;
-    const ghPx = eng.gridH * ts;
-    ctx.strokeStyle = eng.overdriveActive > 0 ? 'rgba(255,42,109,0.22)' : 'rgba(0,240,255,0.08)';
-    ctx.lineWidth = 1;
-    for (let x = ox % 24; x < this.viewW; x += 24) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.viewH); ctx.stroke();
-    }
-    for (let y = oy % 24; y < this.viewH; y += 24) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.viewW, y); ctx.stroke();
-    }
-
-    // Outer armored factory bay frame
-    const frameGlow = eng.overdriveActive > 0 ? '#ff2a6d' : eng.powerEff < 0.99 ? '#ffb000' : '#00f0ff';
-    ctx.fillStyle = '#0c111b';
-    ctx.fillRect(ox - 8, oy - 8, gwPx + 16, ghPx + 16);
-    ctx.strokeStyle = frameGlow;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(ox - 7, oy - 7, gwPx + 14, ghPx + 14);
-
-    // Corner telemetry labels
-    ctx.fillStyle = '#64748b';
-    ctx.font = 'bold 10px monospace';
-    ctx.fillText(`SECTOR-09 // BAY ${eng.gridW}×${eng.gridH}`, ox - 4, oy - 12);
-    if (eng.overdriveActive > 0) {
-      ctx.fillStyle = '#ff2a6d';
-      ctx.fillText(`⚡ OVERDRIVE ${eng.getOverdriveMult().toFixed(1)}× (${eng.overdriveActive.toFixed(1)}s)`, ox + gwPx - 165, oy - 12);
-    } else if (eng.powerEff < 0.99) {
-      ctx.fillStyle = '#ffb000';
-      ctx.fillText(`⚠ BROWNOUT ${Math.round(eng.powerEff * 100)}% SPEED`, ox + gwPx - 140, oy - 12);
-    }
-
-    // Animation frame indices
-    const beltTier = eng.getBeltTierVisual();
-    const beltFrame = Math.floor(this.animClock * eng.getBeltSpeed() * 6) & 3;
-    const machFrame = Math.floor(this.animClock * 6 * Math.min(3, eng.getGlobalSpeedMult())) & 3;
-    const droneFrame = Math.floor(this.animClock * 18) & 1;
-
-    // 2. Render Floor Tiles & Veins
-    for (let y = 0; y < eng.gridH; y++) {
-      for (let x = 0; x < eng.gridW; x++) {
-        const tile = eng.grid[y][x];
-        const spr = SpriteAtlas.getFloor(tile.variant, tile.vein);
-        ctx.drawImage(spr, ox + x * ts, oy + y * ts, ts, ts);
+    // 2. Parallax Skyline Buildings & Glowing Windows
+    for (const b of this.skyline) {
+      const top = 62 - b.h;
+      this.px(b.x, top, b.shade, b.w, b.h);
+      this.px(b.x, top, '#1c2a44', b.w, 1);
+      if (b.antenna) {
+        this.px(b.x + (b.w >> 1), top - 6, '#334155', 1, 6);
+        if (Math.sin(t * 4 + b.x) > 0) this.px(b.x + (b.w >> 1), top - 7, '#ff2a6d', 1, 1);
+      }
+      for (const w of b.wins) {
+        if (w.blink && Math.sin(t * 5 + w.wx) < -0.3) continue;
+        this.px(b.x + w.wx, top + w.wy, w.c, 2, 2);
       }
     }
 
-    // 3. Render Overclock Beacon Aura Zones (underneath buildings)
-    for (let y = 0; y < eng.gridH; y++) {
-      for (let x = 0; x < eng.gridW; x++) {
-        const b = eng.grid[y][x].building;
-        if (!b || b.type !== 'beacon') continue;
-        const pulse = 0.08 + 0.05 * Math.sin(this.animClock * 5);
-        ctx.fillStyle = `rgba(255, 42, 109, ${pulse})`;
-        const ax = Math.max(0, x - 1), ay = Math.max(0, y - 1);
-        const ax2 = Math.min(eng.gridW - 1, x + 1), ay2 = Math.min(eng.gridH - 1, y + 1);
-        ctx.fillRect(ox + ax * ts, oy + ay * ts, (ax2 - ax + 1) * ts, (ay2 - ay + 1) * ts);
-      }
+    // Iconic Neon Billboard in the skyline
+    const signPulse = Math.sin(t * 3) > -0.7;
+    this.px(26, 20, '#090d16', 38, 11);
+    this.px(27, 21, signPulse ? '#00f0ff' : '#0e7490', 36, 1);
+    this.px(27, 29, signPulse ? '#ff2a6d' : '#881337', 36, 1);
+    bctx.fillStyle = signPulse ? '#e0f2fe' : '#64748b';
+    bctx.font = 'bold 6px monospace';
+    bctx.fillText('NEON-09', 31, 27);
+
+    // 3. Flying Sky-Cars
+    for (const car of this.cars) {
+      this.px(car.x, car.y, '#1e293b', 5, 2);
+      this.px(car.vx > 0 ? car.x + 4 : car.x, car.y, car.c, 2, 1);
+      this.px(car.vx > 0 ? car.x - 3 : car.x + 5, car.y + 1, 'rgba(255,42,109,0.55)', 3, 1);
     }
 
-    // 4. Render Buildings (belts first, then structures)
-    for (let y = 0; y < eng.gridH; y++) {
-      for (let x = 0; x < eng.gridW; x++) {
-        const tile = eng.grid[y][x];
-        const b = tile.building;
-        if (!b) continue;
-
-        const px = ox + x * ts;
-        const py = oy + y * ts;
-        const def = BUILDINGS[b.type];
-        const spr = b.type === 'belt'
-          ? SpriteAtlas.getBelt(beltTier, beltFrame)
-          : SpriteAtlas.getBuilding(b.type, machFrame);
-
-        ctx.save();
-        ctx.translate(px + ts / 2, py + ts / 2);
-        if (def.rotatable && b.dir !== 0) {
-          ctx.rotate(b.dir * (Math.PI / 2));
-        }
-        ctx.drawImage(spr, -ts / 2, -ts / 2, ts, ts);
-        ctx.restore();
-
-        // Pulse flash overlay when exporting/crafting/clicking
-        if (b.pulseFlash > 0) {
-          ctx.fillStyle = b.type === 'lab'
-            ? `rgba(0, 240, 255, ${b.pulseFlash * 0.35})`
-            : b.type === 'export'
-              ? `rgba(5, 255, 161, ${b.pulseFlash * 0.4})`
-              : `rgba(250, 204, 21, ${b.pulseFlash * 0.28})`;
-          ctx.fillRect(px + 2, py + 2, ts - 4, ts - 4);
-        }
-
-        // Vein boost indicator corner badge
-        if (def.veinType && tile.vein === def.veinType) {
-          ctx.fillStyle = '#05ffa1';
-          ctx.fillRect(px + 3, py + 3, 5, 5);
-        }
-
-        // Beacon buffed shimmer dot
-        if (b.beaconBonus > 1.01 && def.cycleTime) {
-          ctx.fillStyle = '#ff2a6d';
-          ctx.fillRect(px + ts - 8, py + 3, 5, 5);
-        }
-
-        // Crisp progress bar & buffer pips for working machines
-        if (def.cycleTime) {
-          const barW = ts - 10;
-          const barH = 4;
-          const bx = px + 5;
-          const by = py + ts - 7;
-          ctx.fillStyle = 'rgba(6, 9, 16, 0.85)';
-          ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
-          ctx.fillStyle = b.outBuf.length >= 4 ? '#ff2a6d' : ITEMS[def.output].color;
-          ctx.fillRect(bx, by, Math.floor(barW * Math.min(1, b.progress)), barH);
-
-          // Tiny output buffer pips (top-right)
-          for (let k = 0; k < b.outBuf.length; k++) {
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(px + ts - 6 - k * 4, py + 10, 3, 3);
-          }
-
-          // Input ingredient indicator dots (top-left)
-          const reqKeys = Object.keys(def.inputs || {});
-          reqKeys.forEach((ingId, idx) => {
-            const count = (b.inBuf[ingId] || []).length;
-            ctx.fillStyle = count > 0 ? ITEMS[ingId].color : '#334155';
-            ctx.fillRect(px + 4, py + 11 + idx * 6, 4, 4);
-          });
-        }
-      }
+    // 4. Soft Neon Rain Streaks
+    for (const r of this.rain) {
+      this.px(r.x, r.y, 'rgba(0, 240, 255, 0.22)', 1, 4);
     }
 
-    // 5. Render Items riding on Conveyor Belts
-    const itemPx = Math.max(12, Math.floor(ts * 0.42));
-    for (let y = 0; y < eng.gridH; y++) {
-      for (let x = 0; x < eng.gridW; x++) {
-        const b = eng.grid[y][x].building;
-        if (!b || b.type !== 'belt' || b.items.length === 0) continue;
-
-        const outD = DIRS[b.dir];
-        const cx = ox + (x + 0.5) * ts;
-        const cy = oy + (y + 0.5) * ts;
-
-        for (const it of b.items) {
-          // Smooth curve from entry edge to center to exit edge
-          const inD = DIRS[it.fromDir !== undefined ? it.fromDir : b.dir];
-          let ix, iy;
-          if (it.progress < 0.5) {
-            const t = it.progress * 2;
-            const sx = cx - inD.dx * (ts * 0.5);
-            const sy = cy - inD.dy * (ts * 0.5);
-            ix = sx + (cx - sx) * t;
-            iy = sy + (cy - sy) * t;
-          } else {
-            const t = (it.progress - 0.5) * 2;
-            const ex = cx + outD.dx * (ts * 0.5);
-            const ey = cy + outD.dy * (ts * 0.5);
-            ix = cx + (ex - cx) * t;
-            iy = cy + (ey - cy) * t;
-          }
-
-          // Quality aura glow
-          if (it.quality > 0) {
-            const qc = QUALITIES[it.quality].color;
-            ctx.fillStyle = qc;
-            ctx.globalAlpha = 0.45 + 0.25 * Math.sin(this.animClock * 10);
-            ctx.fillRect(ix - itemPx / 2 - 2, iy - itemPx / 2 - 2, itemPx + 4, itemPx + 4);
-            ctx.globalAlpha = 1;
-          }
-
-          const ispr = SpriteAtlas.getItem(it.id);
-          ctx.drawImage(ispr, Math.round(ix - itemPx / 2), Math.round(iy - itemPx / 2), itemPx, itemPx);
-        }
-      }
+    // 5. INTERACTIVE GOLDEN GLITCH DRONE IN THE SKY
+    if (eng.goldenDrone) {
+      const gd = eng.goldenDrone;
+      const bob = Math.round(Math.sin(t * 8) * 2);
+      const gx = Math.round(gd.x), gy = Math.round(gd.y + bob);
+      // Shimmering aura
+      this.px(gx - 9, gy - 6, 'rgba(250, 204, 21, 0.28)', 18, 13);
+      // Spinning rotors
+      const rc = (Math.floor(t * 20) % 2 === 0) ? '#ffffff' : '#00f0ff';
+      this.px(gx - 8, gy - 4, rc, 5, 1);
+      this.px(gx + 3, gy - 4, rc, 5, 1);
+      // Gold chassis
+      this.px(gx - 5, gy - 2, '#713f12', 10, 6);
+      this.px(gx - 4, gy - 1, '#facc15', 8, 4);
+      this.px(gx - 2, gy, '#ff2a6d', 4, 2);
+      this.px(gx - 1, gy, '#ffffff', 2, 1);
+      // Crisp TAP! callout above drone
+      bctx.fillStyle = '#facc15';
+      bctx.font = 'bold 6px monospace';
+      bctx.fillText('TAP!', gx - 8, gy - 7);
     }
 
-    // 6. Render Autonomous Logistics Drones
-    const dronePx = Math.max(16, Math.floor(ts * 0.52));
-    for (const dr of eng.drones) {
-      const dx = ox + dr.x * ts;
-      const dy = oy + dr.y * ts;
-      // Subtle flight path laser
-      if (dr.state === 'to_dst' && dr.dst) {
-        ctx.strokeStyle = 'rgba(5, 255, 161, 0.22)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(dx, dy);
-        ctx.lineTo(ox + (dr.dst.x + 0.5) * ts, oy + (dr.dst.y + 0.5) * ts);
-        ctx.stroke();
-      }
-      // Drop shadow
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(dx - dronePx / 3, dy + 6, dronePx * 0.65, dronePx * 0.35);
-      // Cargo underneath
-      if (dr.cargo) {
-        const cspr = SpriteAtlas.getItem(dr.cargo.id);
-        ctx.drawImage(cspr, Math.round(dx - itemPx / 2), Math.round(dy - itemPx / 2 + 4), itemPx, itemPx);
-      }
-      // Drone sprite hovering slightly above
-      const dspr = SpriteAtlas.getDrone(droneFrame);
-      ctx.drawImage(dspr, Math.round(dx - dronePx / 2), Math.round(dy - dronePx / 2 - 5), dronePx, dronePx);
+    // 6. CUTAWAY CYBERPUNK FACTORY INTERIOR (y = 58..136)
+    // Heavy roof girder + ceiling neon lamps
+    this.px(0, 58, '#090d14', this.LW, 78);
+    this.px(0, 58, '#293852', this.LW, 4);
+    this.px(0, 59, '#465e85', this.LW, 1);
+    // Hazard stripes along ceiling beam
+    for (let x = 0; x < this.LW; x += 8) {
+      this.px(x, 62, '#eab308', 4, 2);
+      this.px(x + 4, 62, '#18181b', 4, 2);
     }
 
-    // 6.5 Crisp On-Canvas World Labels (makes every building & vein instantly readable!)
-    if (eng.showLabels && ts >= 32) {
-      const shortLabels = {
-        miner_si: ['MINER', '#00f0ff'],
-        miner_fe: ['SCRAP', '#ff8c42'],
-        tap_cy: ['CRYO', '#38bdf8'],
-        smelter: ['SMELT', '#ff8c42'],
-        wafer_fab: ['WAFER', '#2dd4bf'],
-        refinery: ['OPTIC', '#f472b6'],
-        circuit_press: ['DECK', '#ffb000'],
-        bio_loom: ['LOOM', '#05ffa1'],
-        qcore_fab: ['Q-CORE', '#ff2a6d'],
-        singularity_loom: ['AI', '#facc15'],
-        export: ['SELL ₡', '#05ffa1'],
-        lab: ['DATA Δ', '#00f0ff'],
-        generator: ['PWR ⚡', '#ffb000'],
-        plasma_gen: ['PLASMA', '#00f0ff'],
-        beacon: ['BOOST', '#ff2a6d'],
-        cooler: ['COOL', '#38bdf8'],
-        drone_hub: ['DRONE', '#05ffa1'],
-        splitter: ['SPLIT', '#05ffa1']
-      };
-      const fontSize = ts < 44 ? 8 : 9;
-      ctx.font = `bold ${fontSize}px monospace`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      for (let y = 0; y < eng.gridH; y++) {
-        for (let x = 0; x < eng.gridW; x++) {
-          const tile = eng.grid[y][x];
-          const px = ox + x * ts;
-          const py = oy + y * ts;
-          let tag = null, col = '#cbd5e1';
-          if (tile.building && shortLabels[tile.building.type]) {
-            [tag, col] = shortLabels[tile.building.type];
-          } else if (!tile.building && tile.vein) {
-            tag = tile.vein === 'silicon' ? 'Si 2.5×' : tile.vein === 'alloy' ? 'Fe 2.5×' : 'Cy 2.5×';
-            col = ITEMS[tile.vein].color;
-          }
-          if (!tag) continue;
-          const tw = Math.min(ts - 2, ctx.measureText(tag).width + 6);
-          const tx = Math.round(px + (ts - tw) / 2);
-          const ty = Math.round(py + 1);
-          ctx.fillStyle = 'rgba(5, 8, 15, 0.84)';
-          ctx.fillRect(tx, ty, tw, fontSize + 3);
-          ctx.fillStyle = col;
-          ctx.fillText(tag, px + ts / 2, ty + 1.5);
-        }
-      }
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'alphabetic';
+    // Factory back wall + recessed steel panels
+    this.px(0, 64, '#0f1624', this.LW, 58);
+    for (let x = 12; x < this.LW; x += 42) {
+      this.px(x, 64, '#182338', 3, 56);
+      this.px(x + 1, 64, '#243452', 1, 56);
+      // Hanging ceiling light
+      this.px(x + 14, 64, frenzy ? '#ff2a6d' : (eng.combo > 2 ? '#facc15' : '#00f0ff'), 12, 2);
     }
 
-    // 6.8 Pulsing Tutorial Target Spotlight on Canvas
-    if (eng.tutorialStep === 0 || eng.tutorialStep === 2) {
-      let target = null;
-      let callout = '';
-      if (eng.tutorialStep === 0) {
-        // Highlight starter Silicon Miner
-        target = eng.grid[1]?.[0]?.building ? { x: 0, y: 1 } : null;
-        callout = 'TAP TO BOOST!';
-      } else if (eng.tutorialStep === 2) {
-        // Highlight empty silicon vein at (2,5) or any open tile next to belt
-        target = (!eng.grid[5]?.[2]?.building) ? { x: 2, y: 5 } : (!eng.grid[2]?.[1]?.building ? { x: 1, y: 2 } : null);
-        callout = 'PLACE HERE!';
+    // 7. DYNAMIC PIXEL MACHINES (Physically appear & animate as you buy them!)
+    const bob1 = Math.floor(t * 7) % 2;
+    const bob2 = Math.floor(t * 9 + 1) % 2;
+    const baySpecs = [
+      { id: 'scrap_bot', x: 16, col: '#00f0ff' },
+      { id: 'wafer_etcher', x: 50, col: '#2dd4bf' },
+      { id: 'optic_spinner', x: 84, col: '#f472b6' },
+      { id: 'deck_stamper', x: 118, col: '#ffb000' },
+      { id: 'synapse_loom', x: 152, col: '#05ffa1' },
+      { id: 'quantum_forge', x: 186, col: '#ff2a6d', altId: 'singularity_core' }
+    ];
+
+    for (let idx = 0; idx < baySpecs.length; idx++) {
+      const bay = baySpecs[idx];
+      const owned = (eng.machines[bay.id] || 0) + (bay.altId ? (eng.machines[bay.altId] || 0) : 0);
+      const sx = bay.x;
+      const sy = 71;
+
+      if (owned <= 0) {
+        // Empty blueprint outline dock waiting to be built
+        this.px(sx, sy + 6, '#131d2e', 26, 20);
+        this.px(sx + 1, sy + 7, '#0d1421', 24, 18);
+        this.px(sx + 10, sy + 14, '#1e2f4a', 6, 4);
+        continue;
       }
-      if (target) {
-        const pulse = 0.55 + 0.45 * Math.sin(this.animClock * 7);
-        const rx = ox + target.x * ts;
-        const ry = oy + target.y * ts;
-        ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(rx - 2, ry - 2, ts + 4, ts + 4);
-        ctx.font = 'bold 10px monospace';
-        const cw = ctx.measureText(callout).width + 10;
-        const cx = Math.max(4, Math.min(this.viewW - cw - 4, rx + ts / 2 - cw / 2));
-        const cy = Math.max(4, ry - 18);
-        ctx.fillStyle = '#facc15';
-        ctx.fillRect(cx, cy, cw, 15);
-        ctx.fillStyle = '#090d14';
-        ctx.textAlign = 'center';
-        ctx.fillText(callout, cx + cw / 2, cy + 11);
-        ctx.textAlign = 'left';
-      }
-    }
 
-    // 7. Render Hover Ghost Preview & Selected Tile Frame
-    if (this.selectedTile && eng.inBounds(this.selectedTile.x, this.selectedTile.y)) {
-      const sx = ox + this.selectedTile.x * ts;
-      const sy = oy + this.selectedTile.y * ts;
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(sx + 1, sy + 1, ts - 2, ts - 2);
-    }
-
-    if (this.hoverTile && eng.inBounds(this.hoverTile.x, this.hoverTile.y)) {
-      const hx = this.hoverTile.x;
-      const hy = this.hoverTile.y;
-      const px = ox + hx * ts;
-      const py = oy + hy * ts;
-      const tool = this.hooks.getTool ? this.hooks.getTool() : 'inspect';
-      const dir = this.hooks.getDir ? this.hooks.getDir() : 0;
-
-      if (tool !== 'inspect' && tool !== 'demolish' && BUILDINGS[tool]) {
-        const check = eng.canPlaceBuilding(hx, hy, tool);
-        // Beacon range preview
-        if (tool === 'beacon') {
-          ctx.fillStyle = 'rgba(255, 42, 109, 0.18)';
-          const ax = Math.max(0, hx - 1), ay = Math.max(0, hy - 1);
-          const ax2 = Math.min(eng.gridW - 1, hx + 1), ay2 = Math.min(eng.gridH - 1, hy + 1);
-          ctx.fillRect(ox + ax * ts, oy + ay * ts, (ax2 - ax + 1) * ts, (ay2 - ay + 1) * ts);
-        }
-        ctx.save();
-        ctx.globalAlpha = 0.65;
-        ctx.translate(px + ts / 2, py + ts / 2);
-        if (BUILDINGS[tool].rotatable && dir !== 0) ctx.rotate(dir * (Math.PI / 2));
-        const gspr = tool === 'belt' ? SpriteAtlas.getBelt(beltTier, beltFrame) : SpriteAtlas.getBuilding(tool, 0);
-        ctx.drawImage(gspr, -ts / 2, -ts / 2, ts, ts);
-        ctx.restore();
-
-        ctx.strokeStyle = check.ok ? '#05ffa1' : '#ff2a6d';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2);
-
-        // Bold directional arrow indicator
-        if (BUILDINGS[tool].rotatable) {
-          ctx.fillStyle = check.ok ? '#05ffa1' : '#ff2a6d';
-          ctx.font = `bold ${Math.max(12, Math.floor(ts * 0.34))}px monospace`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(DIRS[dir].arrow, px + ts / 2, py + ts / 2);
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'alphabetic';
+      // Draw active detailed cyberpunk machine bay!
+      const actCol = (bay.altId && (eng.machines[bay.altId] || 0) > 0) ? '#facc15' : bay.col;
+      // Support legs
+      this.px(sx + 2, sy + 20, '#334155', 4, 8);
+      this.px(sx + 20, sy + 20, '#334155', 4, 8);
+      // Armored chassis
+      this.px(sx, sy + 2, '#070a12', 26, 22);
+      this.px(sx + 1, sy + 3, '#1e293b', 24, 20);
+      this.px(sx + 1, sy + 3, '#3b4e6b', 24, 1);
+      // Glowing core viewport
+      this.px(sx + 4, sy + 6, '#070c16', 18, 12);
+      const anim = (idx % 2 === 0 ? bob1 : bob2);
+      if (idx === 0) {
+        // Scrap Bot reciprocating claw
+        this.px(sx + 7, sy + 8 + anim, actCol, 4, 6);
+        this.px(sx + 15, sy + 8 + anim, actCol, 4, 6);
+        this.px(sx + 11, sy + 7, '#ffffff', 4, 3);
+      } else if (idx === 1) {
+        // Wafer Etcher scanning UV laser
+        const lx = sx + 6 + (Math.floor(t * 14) % 13);
+        this.px(sx + 7, sy + 14, '#0f766e', 12, 3);
+        this.px(lx, sy + 6, actCol, 2, 10);
+        this.px(lx, sy + 13, '#ffffff', 2, 2);
+      } else if (idx === 2) {
+        // Optic Spinner glowing coils
+        for (let yy = 7 + anim; yy < 17; yy += 3) this.px(sx + 6, sy + yy, actCol, 14, 2);
+        this.px(sx + 12, sy + 8, '#ffffff', 2, 8);
+      } else if (idx === 3) {
+        // Deck Stamper hydraulic piston
+        const press = anim * 3;
+        this.px(sx + 6, sy + 7 + press, '#94a3b8', 14, 3);
+        this.px(sx + 8, sy + 14, actCol, 10, 3);
+        if (press > 0) this.px(sx + 10, sy + 12, '#ffffff', 6, 2);
+      } else if (idx === 4) {
+        // Synapse Loom glowing helix
+        this.px(sx + 6, sy + 7, '#064e3b', 14, 10);
+        for (let k = 0; k < 5; k++) {
+          const ox = Math.round(Math.sin(t * 6 + k) * 4);
+          this.px(sx + 12 + ox, sy + 8 + k * 2, actCol, 3, 1);
         }
       } else {
-        ctx.strokeStyle = tool === 'demolish' ? '#ff2a6d' : '#00f0ff';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(px + 1, py + 1, ts - 2, ts - 2);
+        // Quantum / Singularity floating orb
+        this.px(sx + 9, sy + 8 + anim, actCol, 8, 8);
+        this.px(sx + 11, sy + 10 + anim, '#ffffff', 4, 4);
+        this.px(sx + 5, sy + 11 - anim, '#00f0ff', 2, 2);
+        this.px(sx + 19, sy + 11 + anim, '#facc15', 2, 2);
+      }
+      // Status LED on top
+      this.px(sx + 21, sy + 4, anim ? actCol : '#334155', 2, 2);
+      // Drop chute onto belt
+      this.px(sx + 10, sy + 23, '#334155', 6, 4);
+      this.px(sx + 12, sy + 24, actCol, 2, 3);
+    }
+
+    // Robotic Loader Arms Upgrade Visual
+    if (eng.hasUpgrade('u_arms')) {
+      for (const ax of [42, 110, 178]) {
+        const swing = Math.round(Math.sin(t * 5 + ax) * 3);
+        this.px(ax, 64, '#64748b', 3, 9);
+        this.px(ax + swing, 73, '#94a3b8', 3, 14);
+        this.px(ax + swing - 1, 87, '#ffb000', 5, 3);
       }
     }
 
-    // 8. Render Particles
-    for (const p of eng.particles) {
-      const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(ox + p.x * ts) - 2, Math.round(oy + p.y * ts) - 2, 4, 4);
+    // Autonomous Sky-Drones Upgrade Visual
+    if (eng.hasUpgrade('u_sky_drones') || (eng.machines.drone_foundry || 0) > 0) {
+      for (const dr of this.factoryDrones) {
+        const dx = Math.round(dr.x), dy = Math.round(dr.y + Math.sin(t * 7 + dr.x) * 2);
+        this.px(dx - 4, dy - 2, '#00f0ff', 3, 1);
+        this.px(dx + 1, dy - 2, '#00f0ff', 3, 1);
+        this.px(dx - 2, dy - 1, '#334155', 4, 3);
+        this.px(dx - 1, dy, '#05ffa1', 2, 1);
+        this.px(dx - 1, dy + 2, '#ffb000', 2, 2);
+      }
     }
-    ctx.globalAlpha = 1;
 
-    // 9. Render Floating Pixel Popups (+₡120, +15Δ)
-    ctx.font = 'bold 12px monospace';
-    ctx.textAlign = 'center';
-    for (const pop of eng.popups) {
-      const alpha = Math.min(1, pop.life / (pop.maxLife * 0.5));
-      const px = Math.round(ox + pop.x * ts);
-      const py = Math.round(oy + pop.y * ts);
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#05080f';
-      ctx.fillText(pop.text, px + 1, py + 1);
-      ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, px, py);
+    // 8. THE ICONIC MAIN CONVEYOR BELT (y = 100..115)
+    const beltRailCol = eng.hasUpgrade('u_belt_2') ? '#facc15' : eng.hasUpgrade('u_belt_1') ? '#00f0ff' : '#475569';
+    // Belt legs
+    for (let x = 14; x < 226; x += 34) {
+      this.px(x, 115, '#1e293b', 4, 16);
+      this.px(x + 1, 115, '#334155', 2, 16);
     }
-    ctx.globalAlpha = 1;
-    ctx.textAlign = 'left';
+    // Belt rails & scrolling tread
+    this.px(6, 99, '#070a12', 222, 17);
+    this.px(6, 100, '#334155', 222, 2);
+    this.px(6, 101, beltRailCol, 222, 1);
+    this.px(6, 113, '#334155', 222, 2);
+    this.px(6, 113, beltRailCol, 222, 1);
+    this.px(6, 102, '#111827', 222, 11);
 
-    ctx.restore();
+    const shift = Math.floor(this.beltScroll);
+    for (let x = 6 + shift; x < 224; x += 12) {
+      this.px(x, 103, '#1e293b', 3, 9);
+      this.px(x + 5, 106, beltRailCol, 2, 3);
+    }
+
+    // 9. ITEMS ROLLING DOWN THE CONVEYOR BELT
+    for (const it of this.beltItems) {
+      const ix = Math.round(it.x), iy = Math.round(it.y);
+      if (it.crit) {
+        this.px(ix - 1, iy - 1, 'rgba(250, 204, 21, 0.7)', 12, 12);
+      }
+      const spr = SpriteAtlas.getItemSprite(it.id);
+      bctx.drawImage(spr, ix, iy, 10, 10);
+    }
+
+    // 10. RIGHT-SIDE LASER EXPORT PORTAL (x = 224..258)
+    const portalCol = eng.hasUpgrade('u_belt_3') ? '#facc15' : '#05ffa1';
+    this.px(226, 74, '#090d16', 30, 44);
+    this.px(227, 75, '#1e293b', 28, 42);
+    this.px(230, 78, '#051412', 22, 36);
+    // Glowing warp energy field
+    this.px(232, 80, portalCol, 18, 32);
+    this.px(235, 82, this.portalFlash > 0.2 ? '#ffffff' : '#0b2922', 12, 28);
+    if (this.portalFlash > 0.1) {
+      this.px(234, 64, `rgba(5, 255, 161, ${this.portalFlash * 0.45})`, 14, 52);
+    }
+    // Portal roof sign
+    bctx.fillStyle = portalCol;
+    bctx.font = 'bold 6px monospace';
+    bctx.fillText('SELL ₡', 229, 72);
+
+    // Industrial floor base (y = 122..136)
+    this.px(0, 122, '#0a0f18', this.LW, 14);
+    this.px(0, 122, '#1e2c42', this.LW, 1);
+
+    // 11. OVERCLOCK COMBO BAR INSIDE BOTTOM EDGE OF DIORAMA
+    const maxC = eng.getMaxCombo();
+    const comboRatio = Math.min(1, (eng.combo - 1) / Math.max(0.1, maxC - 1));
+    this.px(8, 125, '#070a10', this.LW - 16, 8);
+    this.px(9, 126, '#152033', this.LW - 18, 6);
+    if (comboRatio > 0.01) {
+      const barCol = frenzy ? '#ff2a6d' : comboRatio > 0.65 ? '#facc15' : '#00f0ff';
+      this.px(9, 126, barCol, Math.floor((this.LW - 18) * comboRatio), 6);
+    }
+    bctx.fillStyle = '#f8fafc';
+    bctx.font = 'bold 6px monospace';
+    const barLabel = frenzy
+      ? `🔥 FRENZY ${eng.frenzyMult}× (${Math.ceil(eng.frenzyTimer)}s) • COMBO ${eng.combo.toFixed(1)}×`
+      : eng.combo > 1.05
+        ? `⚡ OVERCLOCK ${eng.combo.toFixed(1)}× / ${maxC.toFixed(1)}× (HOLD TO CHARGE!)`
+        : (eng.stats.taps < 3 ? '👆 TAP OR HOLD FACTORY TO BOOST & BUILD COMBO!' : `TAP OR HOLD FACTORY • COMBO 1.0× / ${maxC.toFixed(1)}×`);
+    bctx.fillText(barLabel, 13, 131);
+
+    // 12. Laser beam when blasting a Golden Glitch Drone
+    if (this.laserBeam) {
+      bctx.strokeStyle = '#00f0ff';
+      bctx.lineWidth = 2;
+      bctx.beginPath();
+      bctx.moveTo(this.laserBeam.x1, this.laserBeam.y1);
+      bctx.lineTo(this.laserBeam.x2, this.laserBeam.y2);
+      bctx.stroke();
+      bctx.strokeStyle = '#ffffff';
+      bctx.lineWidth = 1;
+      bctx.beginPath();
+      bctx.moveTo(this.laserBeam.x1, this.laserBeam.y1);
+      bctx.lineTo(this.laserBeam.x2, this.laserBeam.y2);
+      bctx.stroke();
+    }
+
+    // 13. Sparks & Floating Popups
+    for (const p of this.particles) {
+      bctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      this.px(p.x, p.y, p.color, 2, 2);
+    }
+    bctx.globalAlpha = 1;
+
+    bctx.font = 'bold 7px monospace';
+    bctx.textAlign = 'center';
+    for (const pop of this.popups) {
+      bctx.globalAlpha = Math.min(1, pop.life / (pop.maxLife * 0.45));
+      bctx.fillStyle = '#05080f';
+      bctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+      bctx.fillStyle = pop.color;
+      bctx.fillText(pop.text, pop.x, pop.y);
+    }
+    bctx.globalAlpha = 1;
+    bctx.textAlign = 'left';
+
+    // Blit crisp nearest-neighbor pixel buffer onto display canvas!
+    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.drawImage(this.buf, 0, 0, this.canvas.width, this.canvas.height);
   }
 }

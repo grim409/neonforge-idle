@@ -1,5 +1,5 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Main Game Loop Bootstrapper
+// NEONFORGE // SECTOR-09 — Main Game Loop
 // ============================================================================
 
 (function bootNeonForge() {
@@ -23,19 +23,16 @@
     }
 
     hudAccum += dt;
-    if (hudAccum >= 0.14) {
+    if (hudAccum >= 0.12) {
       hudAccum = 0;
-      ui.refreshHUD();
+      ui.refreshFast();
     }
 
     requestAnimationFrame(frame);
   }
 
-  // Keep simulation ticking gently even when tab is backgrounded
   setInterval(() => {
-    if (document.hidden) {
-      engine.step(0.1);
-    }
+    if (document.hidden) engine.step(0.1);
   }, 120);
 
   window.addEventListener('beforeunload', () => engine.saveGame());
