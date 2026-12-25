@@ -90,7 +90,7 @@ class GameUI {
                   <span id="lever-combo-txt" style="color:var(--gold);">1.0×</span>
                 </div>
                 <div class="lever-sub">
-                  <span id="lever-sub-txt">Pull & hold to boost bay & charge combo</span>
+                  <span id="lever-sub-txt">Hold to boost & charge combo</span>
                   <span id="lever-tap-val">+₡1/pulse</span>
                 </div>
               </div>
