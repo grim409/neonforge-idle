@@ -1,6 +1,8 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Main Game Loop
+// NEONFORGE // SECTOR-09 — 3D WebGL Main Game Loop
 // ============================================================================
+
+import './renderer3d.js';
 
 (function bootNeonForge() {
   const engine = new GameEngine();
@@ -18,7 +20,7 @@
 
     engine.step(dt);
 
-    if (ui.activeTab === 'factory' && ui.renderer) {
+    if (ui.renderer) {
       ui.renderer.render(dt);
     }
 
