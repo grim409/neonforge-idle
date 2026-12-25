@@ -611,18 +611,27 @@ class DioramaRenderer {
     const maxC = eng.getMaxCombo();
     const comboRatio = Math.min(1, (eng.combo - 1) / Math.max(0.1, maxC - 1));
     this.px(8, 125, '#070a10', this.LW - 16, 8);
-    this.px(9, 126, '#152033', this.LW - 18, 6);
+    this.px(9, 126, '#131d30', this.LW - 18, 6);
     if (comboRatio > 0.01) {
-      const barCol = frenzy ? '#ff2a6d' : comboRatio > 0.65 ? '#facc15' : '#00f0ff';
-      this.px(9, 126, barCol, Math.floor((this.LW - 18) * comboRatio), 6);
+      const barCol = frenzy ? '#be123c' : comboRatio > 0.65 ? '#b45309' : '#0369a1';
+      const hiCol = frenzy ? '#ff2a6d' : comboRatio > 0.65 ? '#facc15' : '#00f0ff';
+      const fillW = Math.floor((this.LW - 18) * comboRatio);
+      this.px(9, 126, barCol, fillW, 6);
+      this.px(9, 126, hiCol, fillW, 1);
     }
-    bctx.fillStyle = '#f8fafc';
     bctx.font = 'bold 6px monospace';
     const barLabel = frenzy
-      ? `🔥 FRENZY ${eng.frenzyMult}× (${Math.ceil(eng.frenzyTimer)}s) • COMBO ${eng.combo.toFixed(1)}×`
+      ? `FRENZY ${eng.frenzyMult}x (${Math.ceil(eng.frenzyTimer)}s) | COMBO ${eng.combo.toFixed(1)}x`
       : eng.combo > 1.05
-        ? `⚡ OVERCLOCK ${eng.combo.toFixed(1)}× / ${maxC.toFixed(1)}× (HOLD TO CHARGE!)`
-        : (eng.stats.taps < 3 ? '👆 TAP OR HOLD FACTORY TO BOOST & BUILD COMBO!' : `TAP OR HOLD FACTORY • COMBO 1.0× / ${maxC.toFixed(1)}×`);
+        ? `OVERCLOCK ${eng.combo.toFixed(1)}x / ${maxC.toFixed(1)}x (HOLD TO CHARGE)`
+        : (eng.stats.taps < 3 ? 'TAP OR HOLD FACTORY TO BOOST & BUILD COMBO!' : `TAP OR HOLD FACTORY | COMBO 1.0x / ${maxC.toFixed(1)}x`);
+    // Crisp dark outline behind text so it reads cleanly over any fill color
+    bctx.fillStyle = '#04070d';
+    bctx.fillText(barLabel, 12, 131);
+    bctx.fillText(barLabel, 14, 131);
+    bctx.fillText(barLabel, 13, 130);
+    bctx.fillText(barLabel, 13, 132);
+    bctx.fillStyle = '#f8fafc';
     bctx.fillText(barLabel, 13, 131);
 
     // 12. Laser beam when blasting a Golden Glitch Drone
