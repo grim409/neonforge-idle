@@ -76,6 +76,26 @@ class GameUI {
           <div id="diorama-wrap" class="diorama-wrap">
             <canvas id="diorama-canvas"></canvas>
           </div>
+          <!-- TACTILE HOLD-DOWN CYBERPUNK OVERCLOCK LEVER -->
+          <div class="lever-dock">
+            <button id="lever-btn" class="lever-btn" type="button" aria-label="Hold to Overclock">
+              <div id="lever-fill" class="lever-fill" style="width:0%"></div>
+              <div class="lever-housing">
+                <div class="lever-slot"></div>
+                <div class="lever-knob"></div>
+              </div>
+              <div class="lever-copy">
+                <div class="lever-title">
+                  <span id="lever-title-txt">⚡ HOLD OVERCLOCK LEVER</span>
+                  <span id="lever-combo-txt" style="color:var(--gold);">1.0×</span>
+                </div>
+                <div class="lever-sub">
+                  <span id="lever-sub-txt">Pull & hold to boost bay & charge combo</span>
+                  <span id="lever-tap-val">+₡1/pulse</span>
+                </div>
+              </div>
+            </button>
+          </div>
           <!-- COMPACT MISSION TRACKER (Appears after tutorial) -->
           <div id="mission-bar" class="mission-bar hidden">
             <div class="mission-info">
@@ -153,8 +173,8 @@ class GameUI {
           <div class="guide-item">
             <div class="guide-badge">1</div>
             <div>
-              <strong style="color:var(--cyan);font-size:12px;">Tap or Hold the Factory</strong>
-              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Tap or press-and-hold anywhere on the live cyberpunk bay to drop extra items and build your <strong>Overclock Combo</strong> (up to 7.5×!).</div>
+              <strong style="color:var(--cyan);font-size:12px;">Pull & Hold the Overclock Lever</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Hold down the <strong>Overclock Lever</strong> (or press Space) to fire sparks & items across your bay and charge your <strong>Combo</strong> up to 7.5×!</div>
             </div>
           </div>
           <div class="guide-item">
@@ -351,6 +371,32 @@ class GameUI {
 
     document.getElementById('off-close').addEventListener('click', () => document.getElementById('off-modal').classList.remove('open'));
     document.getElementById('off-ok').addEventListener('click', () => document.getElementById('off-modal').classList.remove('open'));
+
+    // Tactile Overclock Throttle Lever (Hold touch / mouse / Spacebar)
+    const leverBtn = document.getElementById('lever-btn');
+    const pullLever = e => {
+      if (e) e.preventDefault();
+      leverBtn.classList.add('pulled');
+      if (this.renderer) this.renderer.setLeverHeld(true);
+    };
+    const releaseLever = () => {
+      leverBtn.classList.remove('pulled');
+      if (this.renderer) this.renderer.setLeverHeld(false);
+    };
+    leverBtn.addEventListener('pointerdown', pullLever);
+    leverBtn.addEventListener('contextmenu', e => e.preventDefault());
+    window.addEventListener('pointerup', releaseLever);
+    window.addEventListener('pointercancel', releaseLever);
+    window.addEventListener('blur', releaseLever);
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT' && this.activeTab === 'factory') {
+        e.preventDefault();
+        if (!e.repeat) pullLever();
+      }
+    });
+    window.addEventListener('keyup', e => {
+      if (e.code === 'Space') releaseLever();
+    });
   }
 
   switchTab(tab) {
@@ -373,17 +419,17 @@ class GameUI {
     const e = this.engine;
     const st = e.tutorialStep;
     const nova = document.getElementById('nova-card');
-    const dior = document.getElementById('diorama-wrap');
+    const lever = document.getElementById('lever-btn');
     const upgTabBtn = document.querySelector('.nav-btn[data-tab="upgrades"]');
     const scrapBuyBtn = document.querySelector('[data-buy="scrap_bot"]');
 
     // Manage pulsing target spotlights cleanly
-    dior.classList.toggle('tut-ring', st === 0 && this.activeTab === 'factory');
+    if (lever) lever.classList.toggle('tut-ring', st === 0 && this.activeTab === 'factory');
     if (upgTabBtn) upgTabBtn.classList.toggle('tut-ring', st === 2 && this.activeTab !== 'upgrades');
     if (scrapBuyBtn) scrapBuyBtn.classList.toggle('tut-ring', st === 1 && this.activeTab === 'factory' && !scrapBuyBtn.disabled);
 
     if (st >= 0 && st <= 3) {
-      const progVal = st === 0 ? `${Math.min(5, e.stats.taps)}/5 TAPS`
+      const progVal = st === 0 ? `${Math.min(5, e.stats.taps)}/5 PULSES`
         : st === 1 ? `${Math.min(3, e.getTotalMachines())}/3 BOTS`
         : st === 2 ? `${e.getUpgradeCount()}/1 MOD`
         : 'READY!';
@@ -397,7 +443,7 @@ class GameUI {
         const ctaEl = document.getElementById('nova-cta');
 
         if (st === 0) {
-          msgEl.innerHTML = 'Welcome to Sector-09! <strong>Tap or hold the Factory</strong> below to crank cash & charge your Overclock Combo.';
+          msgEl.innerHTML = 'Welcome to Sector-09! <strong>Pull & hold the Overclock Lever</strong> below the bay to supercharge output & build combo!';
           ctaEl.style.display = 'none';
         } else if (st === 1) {
           msgEl.innerHTML = 'Nice! Buy <strong>Scrap Bots</strong> below to grow passive ₡/s. Reach <strong>Lv.25</strong> on any line for a <strong>2× Milestone</strong>!';
@@ -762,6 +808,23 @@ class GameUI {
     const br = document.getElementById('badge-reb');
     br.style.display = pending > 0 ? 'inline-block' : 'none';
     br.textContent = `+${fmt(pending)}Ψ`;
+
+    // Live Overclock Lever telemetry
+    const maxC = e.getMaxCombo();
+    const cPct = Math.min(100, Math.round(((e.combo - 1) / Math.max(0.1, maxC - 1)) * 100));
+    const lFill = document.getElementById('lever-fill');
+    if (lFill) lFill.style.width = `${cPct}%`;
+    const lTitle = document.getElementById('lever-title-txt');
+    const pulled = document.getElementById('lever-btn')?.classList.contains('pulled');
+    if (lTitle) {
+      lTitle.textContent = e.frenzyTimer > 0
+        ? `🔥 FRENZY ${e.frenzyMult}× ACTIVE!`
+        : pulled ? '🔥 OVERCLOCK ENGAGED!' : '⚡ HOLD OVERCLOCK LEVER';
+    }
+    const lCombo = document.getElementById('lever-combo-txt');
+    if (lCombo) lCombo.textContent = `${e.combo.toFixed(1)}× / ${maxC.toFixed(1)}×`;
+    const lTap = document.getElementById('lever-tap-val');
+    if (lTap) lTap.textContent = `+₡${fmt(e.getTapValue())}/pulse`;
 
     this.refreshTutorialAndMission();
 

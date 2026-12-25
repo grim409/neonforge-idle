@@ -1,6 +1,7 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Procedural Pixel-Art Sprite Bakery
-// Detailed 20x20 machine icons & 8x8/10x10 item sprites with shading & glow
+// NEONFORGE // SECTOR-09 — Hi-Bit Procedural Pixel-Art Sprite Engine
+// Renders detailed 32x32 multi-shaded machine icons, 32x32 NOVA-9 portrait,
+// and 8 bespoke 14x14 item sprites with metallic bevels, rivets & neon glow.
 // ============================================================================
 
 const SpriteAtlas = (() => {
@@ -20,137 +21,342 @@ const SpriteAtlas = (() => {
     ctx.fillRect(x | 0, y | 0, w | 0, h | 0);
   }
 
-  function box(ctx, x, y, w, h, base, hi, lo) {
-    px(ctx, x, y, '#070a12', w, h);
-    px(ctx, x + 1, y + 1, base, w - 2, h - 2);
-    px(ctx, x + 1, y + 1, hi, w - 2, 1);
-    px(ctx, x + 1, y + 1, hi, 1, h - 2);
-    px(ctx, x + 1, y + h - 2, lo, w - 2, 1);
-    px(ctx, x + w - 2, y + 1, lo, 1, h - 2);
+  function glow(ctx, x, y, r, rgba) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgba);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.floor(x - r), Math.floor(y - r), Math.ceil(r * 2), Math.ceil(r * 2));
   }
 
+  function chassis(ctx, x, y, w, h, base, hi, mid, lo) {
+    px(ctx, x, y, '#05080f', w, h);
+    px(ctx, x + 1, y + 1, base, w - 2, h - 2);
+    // Top & left metallic highlight
+    px(ctx, x + 1, y + 1, hi, w - 2, 1);
+    px(ctx, x + 1, y + 2, mid, w - 3, 1);
+    px(ctx, x + 1, y + 1, hi, 1, h - 2);
+    // Bottom & right deep bevel shadow
+    px(ctx, x + 1, y + h - 2, lo, w - 2, 1);
+    px(ctx, x + w - 2, y + 1, lo, 1, h - 2);
+    // Corner rivets
+    px(ctx, x + 3, y + 3, '#64748b');
+    px(ctx, x + w - 4, y + 3, '#64748b');
+    px(ctx, x + 3, y + h - 4, '#64748b');
+    px(ctx, x + w - 4, y + h - 4, '#64748b');
+  }
+
+  function hazard(ctx, x, y, w, h) {
+    for (let i = 0; i < w; i++) {
+      for (let j = 0; j < h; j++) {
+        px(ctx, x + i, y + j, ((i + j) % 6 < 3) ? '#eab308' : '#18181b');
+      }
+    }
+  }
+
+  // ---- 32x32 HI-BIT MACHINE ICONS ----
   function bakeMachineIcon(id) {
-    const { c, ctx } = make(20, 20);
+    const { c, ctx } = make(32, 32);
     switch (id) {
-      case 'scrap_bot':
-        box(ctx, 2, 2, 16, 16, '#213044', '#3d587a', '#111926');
-        px(ctx, 4, 15, '#eab308', 2, 2); px(ctx, 8, 15, '#eab308', 2, 2); px(ctx, 12, 15, '#eab308', 2, 2);
-        px(ctx, 5, 5, '#09111c', 10, 8);
-        px(ctx, 6, 7, '#00f0ff', 3, 3); px(ctx, 7, 7, '#ffffff', 1, 1);
-        px(ctx, 11, 7, '#00f0ff', 3, 3); px(ctx, 12, 7, '#ffffff', 1, 1);
-        px(ctx, 9, 1, '#64748b', 2, 2); px(ctx, 9, 0, '#00f0ff', 2, 1);
+      case 'scrap_bot': {
+        // Antenna & optic mast
+        px(ctx, 15, 1, '#94a3b8', 2, 4);
+        px(ctx, 14, 1, '#00f0ff', 4, 2);
+        chassis(ctx, 3, 5, 26, 23, '#1e2c40', '#48668a', '#2c415c', '#0e1622');
+        hazard(ctx, 5, 24, 22, 3);
+        // Dark visor recess
+        px(ctx, 6, 8, '#060c16', 20, 13);
+        px(ctx, 7, 9, '#0a1829', 18, 11);
+        glow(ctx, 16, 14, 10, 'rgba(0,240,255,0.32)');
+        // Twin glowing eyes + articulated pincers
+        px(ctx, 9, 11, '#0891b2', 5, 5);
+        px(ctx, 10, 12, '#00f0ff', 3, 3);
+        px(ctx, 10, 12, '#ffffff', 1, 1);
+        px(ctx, 18, 11, '#0891b2', 5, 5);
+        px(ctx, 19, 12, '#00f0ff', 3, 3);
+        px(ctx, 19, 12, '#ffffff', 1, 1);
+        // Side servo clamps
+        px(ctx, 1, 12, '#475569', 2, 9); px(ctx, 29, 12, '#475569', 2, 9);
+        px(ctx, 1, 14, '#00f0ff', 1, 5); px(ctx, 30, 14, '#00f0ff', 1, 5);
+        // Bottom treads
+        px(ctx, 6, 28, '#1e293b', 7, 3); px(ctx, 19, 28, '#1e293b', 7, 3);
         break;
-      case 'wafer_etcher':
-        box(ctx, 2, 2, 16, 16, '#1b2d36', '#335869', '#0e191f');
-        px(ctx, 4, 4, '#07141c', 12, 11);
-        px(ctx, 6, 10, '#0f766e', 8, 4);
-        px(ctx, 7, 11, '#2dd4bf', 6, 2);
-        px(ctx, 9, 4, '#94a3b8', 2, 3);
-        px(ctx, 9, 7, '#00f0ff', 2, 4);
-        px(ctx, 10, 7, '#ffffff', 1, 4);
+      }
+
+      case 'wafer_etcher': {
+        chassis(ctx, 2, 3, 28, 26, '#182b33', '#396273', '#23404c', '#0b151a');
+        // Cleanroom glass hood
+        px(ctx, 5, 6, '#051118', 22, 18);
+        px(ctx, 6, 7, '#092230', 20, 16);
+        // Diagonal glass reflection
+        px(ctx, 7, 8, 'rgba(204,251,241,0.18)', 4, 1);
+        px(ctx, 7, 9, 'rgba(204,251,241,0.14)', 2, 2);
+        // Circular etched silicon wafer disc on platter
+        px(ctx, 9, 17, '#0f766e', 14, 5);
+        px(ctx, 11, 16, '#14b8a6', 10, 6);
+        px(ctx, 12, 17, '#2dd4bf', 8, 4);
+        px(ctx, 14, 18, '#ccfbf1', 4, 2);
+        // Precision UV laser gantry & beam
+        px(ctx, 6, 8, '#64748b', 20, 2);
+        px(ctx, 14, 7, '#94a3b8', 4, 5);
+        glow(ctx, 16, 17, 9, 'rgba(45,212,191,0.45)');
+        px(ctx, 15, 12, '#00f0ff', 2, 7);
+        px(ctx, 16, 12, '#ffffff', 1, 7);
+        // Telemetry strip
+        px(ctx, 6, 25, '#00f0ff', 5, 2);
+        px(ctx, 13, 25, '#2dd4bf', 3, 2);
+        px(ctx, 23, 25, '#facc15', 3, 2);
         break;
-      case 'optic_spinner':
-        box(ctx, 2, 2, 16, 16, '#2a1d36', '#4d3563', '#140d1c');
-        px(ctx, 5, 4, '#0b0714', 10, 12);
-        px(ctx, 6, 5, '#9d174d', 8, 10);
-        px(ctx, 7, 6, '#f472b6', 6, 2);
-        px(ctx, 7, 9, '#f472b6', 6, 2);
-        px(ctx, 7, 12, '#f472b6', 6, 2);
-        px(ctx, 9, 6, '#ffffff', 2, 8);
+      }
+
+      case 'optic_spinner': {
+        chassis(ctx, 2, 3, 28, 26, '#261a33', '#52386e', '#36244a', '#120b1a');
+        // Left cryo canister
+        px(ctx, 5, 6, '#082f49', 6, 18);
+        px(ctx, 6, 7, '#0284c7', 4, 16);
+        px(ctx, 7, 8, '#38bdf8', 2, 14);
+        px(ctx, 7, 9, '#e0f2fe', 1, 6);
+        // Right photonic drum housing
+        px(ctx, 13, 6, '#12061c', 14, 18);
+        glow(ctx, 20, 15, 10, 'rgba(244,114,182,0.42)');
+        // Glowing wrapped optic coils
+        px(ctx, 15, 7, '#9d174d', 10, 16);
+        for (let y = 8; y <= 20; y += 3) {
+          px(ctx, 15, y, '#f472b6', 10, 2);
+          px(ctx, 17, y, '#fbcfe8', 5, 1);
+        }
+        px(ctx, 19, 7, '#ffffff', 2, 16);
+        // Bottom manifold
+        px(ctx, 5, 25, '#475569', 22, 2);
+        px(ctx, 11, 25, '#f472b6', 6, 2);
         break;
-      case 'deck_stamper':
-        box(ctx, 2, 2, 16, 16, '#2e261f', '#574738', '#17120e');
-        px(ctx, 4, 4, '#0f0c0a', 12, 12);
-        px(ctx, 5, 5, '#78716c', 10, 3);
-        px(ctx, 6, 9, '#d97706', 8, 4);
-        px(ctx, 7, 10, '#ffb000', 6, 2);
-        px(ctx, 8, 10, '#00f0ff', 3, 1);
-        px(ctx, 5, 13, '#57534e', 10, 2);
+      }
+
+      case 'deck_stamper': {
+        chassis(ctx, 2, 2, 28, 28, '#2b241d', '#5c4c3d', '#3d3329', '#14100d');
+        hazard(ctx, 4, 4, 24, 3);
+        px(ctx, 5, 8, '#0c0907', 22, 18);
+        // Hydraulic ram head
+        px(ctx, 7, 9, '#64748b', 18, 4);
+        px(ctx, 7, 9, '#cbd5e1', 18, 1);
+        px(ctx, 11, 13, '#475569', 10, 2);
+        // Glowing stamped Cyber-Deck PCB
+        glow(ctx, 16, 18, 10, 'rgba(255,176,0,0.4)');
+        px(ctx, 8, 16, '#92400e', 16, 6);
+        px(ctx, 9, 17, '#ffb000', 14, 4);
+        px(ctx, 11, 18, '#00f0ff', 6, 2);
+        px(ctx, 19, 18, '#fef08a', 3, 1);
+        px(ctx, 19, 20, '#fef08a', 3, 1);
+        // Anvil base
+        px(ctx, 7, 23, '#57534e', 18, 3);
+        px(ctx, 6, 27, '#ffb000', 4, 1);
+        px(ctx, 22, 27, '#05ffa1', 4, 1);
         break;
-      case 'synapse_loom':
-        box(ctx, 2, 2, 16, 16, '#132b23', '#235243', '#091712');
-        px(ctx, 5, 4, '#04140e', 10, 12);
-        px(ctx, 6, 5, '#065f46', 8, 10);
-        px(ctx, 7, 6, '#05ffa1', 2, 2); px(ctx, 11, 8, '#05ffa1', 2, 2);
-        px(ctx, 7, 10, '#05ffa1', 2, 2); px(ctx, 11, 12, '#05ffa1', 2, 2);
-        px(ctx, 9, 8, '#ffffff', 2, 4);
+      }
+
+      case 'synapse_loom': {
+        chassis(ctx, 3, 2, 26, 28, '#102921', '#265c4b', '#183d31', '#071410');
+        // Bioluminescent containment cylinder
+        px(ctx, 7, 5, '#03120d', 18, 21);
+        px(ctx, 8, 6, '#064e3b', 16, 19);
+        glow(ctx, 16, 15, 11, 'rgba(5,255,161,0.4)');
+        // Glowing double-helix synaptic loom
+        for (let i = 0; i < 16; i++) {
+          const w = Math.round(Math.sin(i * 0.65) * 4);
+          px(ctx, 15 + w, 7 + i, '#05ffa1', 3, 1);
+          px(ctx, 15 - w, 7 + i, '#34d399', 2, 1);
+          if (i % 4 === 0) px(ctx, 12, 7 + i, '#bbf7d0', 8, 1);
+        }
+        // Glass highlights & chrome caps
+        px(ctx, 9, 7, 'rgba(255,255,255,0.28)', 1, 16);
+        px(ctx, 7, 4, '#64748b', 18, 2);
+        px(ctx, 7, 26, '#64748b', 18, 2);
         break;
-      case 'drone_foundry':
-        box(ctx, 2, 2, 16, 16, '#1a293a', '#314f6e', '#0c141d');
-        px(ctx, 4, 4, '#0a121c', 12, 12);
-        px(ctx, 5, 6, '#38bdf8', 4, 1); px(ctx, 11, 6, '#38bdf8', 4, 1);
-        px(ctx, 5, 13, '#38bdf8', 4, 1); px(ctx, 11, 13, '#38bdf8', 4, 1);
-        px(ctx, 7, 7, '#64748b', 6, 6);
-        px(ctx, 8, 8, '#00f0ff', 4, 4);
-        px(ctx, 9, 9, '#ffffff', 2, 2);
+      }
+
+      case 'drone_foundry': {
+        chassis(ctx, 2, 2, 28, 28, '#182636', '#355475', '#23384f', '#0b121a');
+        px(ctx, 5, 5, '#08101c', 22, 22);
+        // Landing H markers
+        px(ctx, 6, 6, '#eab308', 20, 1);
+        px(ctx, 6, 25, '#eab308', 20, 1);
+        glow(ctx, 16, 16, 10, 'rgba(56,189,248,0.35)');
+        // Detailed quadcopter drone in bay
+        px(ctx, 7, 9, '#00f0ff', 7, 2); px(ctx, 18, 9, '#00f0ff', 7, 2);
+        px(ctx, 7, 21, '#00f0ff', 7, 2); px(ctx, 18, 21, '#00f0ff', 7, 2);
+        px(ctx, 10, 11, '#64748b', 3, 10); px(ctx, 19, 11, '#64748b', 3, 10);
+        px(ctx, 11, 11, '#334155', 10, 10);
+        px(ctx, 13, 13, '#0284c7', 6, 6);
+        px(ctx, 14, 14, '#38bdf8', 4, 4);
+        px(ctx, 15, 15, '#ffffff', 2, 2);
         break;
-      case 'quantum_forge':
-        box(ctx, 1, 1, 18, 18, '#261426', '#4d264d', '#120812');
-        px(ctx, 4, 4, '#0a040c', 12, 12);
-        px(ctx, 5, 5, '#881337', 10, 10);
-        px(ctx, 7, 7, '#ff2a6d', 6, 6);
-        px(ctx, 8, 8, '#00f0ff', 4, 4);
-        px(ctx, 9, 9, '#ffffff', 2, 2);
-        px(ctx, 4, 4, '#00f0ff', 2, 2); px(ctx, 14, 14, '#facc15', 2, 2);
+      }
+
+      case 'quantum_forge': {
+        chassis(ctx, 2, 2, 28, 28, '#241226', '#522857', '#361b39', '#100712');
+        px(ctx, 5, 5, '#09040d', 22, 22);
+        glow(ctx, 16, 16, 13, 'rgba(255,42,109,0.5)');
+        // Magnetic gimbal rings
+        px(ctx, 7, 7, '#881337', 18, 18);
+        px(ctx, 8, 8, '#09040d', 16, 16);
+        px(ctx, 10, 10, '#ff2a6d', 12, 12);
+        px(ctx, 11, 11, '#00f0ff', 10, 10);
+        px(ctx, 13, 13, '#ffffff', 6, 6);
+        // Corner quantum emitters
+        px(ctx, 5, 5, '#00f0ff', 3, 3);
+        px(ctx, 24, 5, '#facc15', 3, 3);
+        px(ctx, 5, 24, '#facc15', 3, 3);
+        px(ctx, 24, 24, '#00f0ff', 3, 3);
         break;
-      case 'singularity_core':
-        box(ctx, 1, 1, 18, 18, '#2a220e', '#634f1d', '#141006');
-        px(ctx, 2, 2, '#facc15', 16, 1); px(ctx, 2, 17, '#facc15', 16, 1);
-        px(ctx, 4, 4, '#050507', 12, 12);
-        px(ctx, 5, 5, '#eab308', 10, 10);
-        px(ctx, 6, 6, '#fef08a', 8, 8);
-        px(ctx, 8, 8, '#000000', 4, 4);
-        px(ctx, 9, 4, '#ffffff', 2, 2); px(ctx, 9, 14, '#ffffff', 2, 2);
+      }
+
+      case 'singularity_core': {
+        chassis(ctx, 1, 1, 30, 30, '#29210c', '#735c1f', '#473913', '#141005');
+        px(ctx, 2, 2, '#facc15', 28, 1); px(ctx, 2, 29, '#facc15', 28, 1);
+        px(ctx, 5, 5, '#040406', 22, 22);
+        glow(ctx, 16, 16, 14, 'rgba(250,204,21,0.55)');
+        // Radiant accretion corona
+        px(ctx, 8, 8, '#ca8a04', 16, 16);
+        px(ctx, 9, 9, '#facc15', 14, 14);
+        px(ctx, 11, 11, '#fef08a', 10, 10);
+        // Event horizon black hole
+        px(ctx, 13, 13, '#000000', 6, 6);
+        px(ctx, 14, 14, '#0f172a', 2, 2);
+        // Prismatic flares
+        px(ctx, 15, 4, '#ffffff', 2, 4); px(ctx, 15, 24, '#ffffff', 2, 4);
+        px(ctx, 4, 15, '#00f0ff', 4, 2); px(ctx, 24, 15, '#ff2a6d', 4, 2);
+        break;
+      }
+    }
+    return c;
+  }
+
+  // ---- 8 BESPOKE 14x14 HI-BIT CONVEYOR ITEM SPRITES ----
+  function bakeItem(id) {
+    const { c, ctx } = make(14, 14);
+    switch (id) {
+      case 'scrap_bot': // Salvaged cyan-etched circuit chip
+        px(ctx, 2, 3, '#05080f', 10, 9);
+        px(ctx, 3, 4, '#0e7490', 8, 7);
+        px(ctx, 4, 5, '#00f0ff', 6, 4);
+        px(ctx, 5, 6, '#cffafe', 3, 2);
+        px(ctx, 1, 5, '#facc15', 1, 2); px(ctx, 12, 5, '#facc15', 1, 2);
+        px(ctx, 1, 8, '#facc15', 1, 2); px(ctx, 12, 8, '#facc15', 1, 2);
+        break;
+      case 'wafer_etcher': // Iridescent circular silicon wafer die
+        px(ctx, 4, 2, '#05080f', 6, 10);
+        px(ctx, 2, 4, '#05080f', 10, 6);
+        px(ctx, 4, 3, '#0f766e', 6, 8);
+        px(ctx, 3, 4, '#14b8a6', 8, 6);
+        px(ctx, 4, 5, '#2dd4bf', 6, 4);
+        px(ctx, 5, 5, '#ccfbf1', 2, 2);
+        px(ctx, 8, 7, '#00f0ff', 2, 1);
+        break;
+      case 'optic_spinner': // Glowing magenta fiber-optic spool
+        px(ctx, 2, 2, '#05080f', 10, 10);
+        px(ctx, 3, 3, '#94a3b8', 8, 2);
+        px(ctx, 3, 9, '#94a3b8', 8, 2);
+        px(ctx, 4, 5, '#be185d', 6, 4);
+        px(ctx, 4, 5, '#f472b6', 6, 2);
+        px(ctx, 5, 6, '#ffffff', 4, 1);
+        break;
+      case 'deck_stamper': // Sleek amber Cyber-Deck console
+        px(ctx, 1, 3, '#05080f', 12, 8);
+        px(ctx, 2, 4, '#b45309', 10, 6);
+        px(ctx, 2, 4, '#ffb000', 10, 2);
+        px(ctx, 3, 5, '#00f0ff', 5, 2);
+        px(ctx, 9, 5, '#fef08a', 2, 1);
+        px(ctx, 3, 8, '#fef08a', 2, 1); px(ctx, 6, 8, '#fef08a', 4, 1);
+        break;
+      case 'synapse_loom': // Bioluminescent emerald neural ring
+        px(ctx, 3, 2, '#05080f', 8, 10);
+        px(ctx, 2, 3, '#05080f', 10, 8);
+        px(ctx, 3, 3, '#059669', 8, 8);
+        px(ctx, 4, 4, '#05ffa1', 6, 6);
+        px(ctx, 5, 5, '#064e3b', 4, 4);
+        px(ctx, 6, 6, '#ffffff', 2, 2);
+        break;
+      case 'drone_foundry': // Mini quadcopter crate
+        px(ctx, 1, 3, '#00f0ff', 4, 1); px(ctx, 9, 3, '#00f0ff', 4, 1);
+        px(ctx, 1, 10, '#00f0ff', 4, 1); px(ctx, 9, 10, '#00f0ff', 4, 1);
+        px(ctx, 3, 4, '#05080f', 8, 6);
+        px(ctx, 4, 5, '#38bdf8', 6, 4);
+        px(ctx, 6, 6, '#ffffff', 2, 2);
+        break;
+      case 'quantum_forge': // Crimson-cyan Quantum Core cube
+        px(ctx, 2, 2, '#05080f', 10, 10);
+        px(ctx, 3, 3, '#be123c', 8, 8);
+        px(ctx, 4, 4, '#ff2a6d', 6, 6);
+        px(ctx, 5, 5, '#00f0ff', 4, 4);
+        px(ctx, 6, 6, '#ffffff', 2, 2);
+        break;
+      case 'singularity_core': // Radiant golden AI Shard octahedron
+        px(ctx, 5, 1, '#422006', 4, 12);
+        px(ctx, 3, 3, '#422006', 8, 8);
+        px(ctx, 6, 2, '#eab308', 2, 10);
+        px(ctx, 4, 4, '#facc15', 6, 6);
+        px(ctx, 5, 5, '#fef08a', 4, 4);
+        px(ctx, 6, 6, '#ffffff', 2, 2);
+        px(ctx, 1, 6, '#00f0ff', 2, 2);
+        px(ctx, 11, 6, '#ff2a6d', 2, 2);
         break;
     }
     return c;
   }
 
-  function bakeItem(id) {
-    const { c, ctx } = make(10, 10);
-    const m = MACHINE_MAP[id];
-    const col = m ? m.color : '#00f0ff';
-    const acc = m ? m.accent : '#ffffff';
-    px(ctx, 1, 2, '#070a12', 8, 7);
-    px(ctx, 2, 3, col, 6, 5);
-    px(ctx, 2, 3, acc, 6, 1);
-    px(ctx, 3, 5, '#0b1220', 4, 2);
-    px(ctx, 4, 5, '#ffffff', 2, 1);
-    return c;
-  }
-
+  // ---- 32x32 HI-BIT NOVA-9 CYBERPUNK AI PORTRAIT ----
   function bakeNovaPortrait() {
-    const { c, ctx } = make(24, 24);
-    // Dark tactical backdrop + scan accent
-    px(ctx, 0, 0, '#070b14', 24, 24);
-    px(ctx, 1, 1, '#0e172a', 22, 22);
-    px(ctx, 2, 2, '#142542', 20, 1);
-    // Tactical cyber-jacket shoulders + glowing collar
-    px(ctx, 4, 18, '#1e293b', 16, 5);
-    px(ctx, 6, 17, '#334155', 12, 6);
-    px(ctx, 8, 17, '#00f0ff', 8, 2);
-    px(ctx, 9, 19, '#0f172a', 6, 4);
-    // Cybernetic hair / hood silhouette
-    px(ctx, 6, 4, '#111827', 12, 12);
-    px(ctx, 5, 6, '#1e293b', 14, 9);
-    px(ctx, 7, 3, '#ff2a6d', 10, 2); // Neon hair streak
-    px(ctx, 6, 5, '#e11d48', 3, 4);
-    // Face
-    px(ctx, 8, 7, '#cbd5e1', 8, 9);
-    px(ctx, 9, 15, '#94a3b8', 6, 2);
-    // Iconic glowing Cyberpunk Visor
-    px(ctx, 7, 9, '#04121c', 10, 4);
-    px(ctx, 8, 10, '#00f0ff', 8, 2);
-    px(ctx, 9, 10, '#ffffff', 3, 1);
-    px(ctx, 14, 10, '#99faff', 2, 1);
-    // Headset comm LED
-    px(ctx, 5, 11, '#475569', 2, 3);
-    px(ctx, 5, 12, '#05ffa1', 1, 1);
-    px(ctx, 17, 11, '#475569', 2, 3);
-    // Subtle smile & corner frame pips
-    px(ctx, 11, 14, '#475569', 2, 1);
-    px(ctx, 1, 1, '#00f0ff', 3, 1); px(ctx, 1, 1, '#00f0ff', 1, 3);
-    px(ctx, 20, 22, '#00f0ff', 3, 1); px(ctx, 22, 20, '#00f0ff', 1, 3);
+    const { c, ctx } = make(32, 32);
+    px(ctx, 0, 0, '#060a12', 32, 32);
+    px(ctx, 1, 1, '#0d1629', 30, 30);
+    glow(ctx, 16, 13, 15, 'rgba(0,240,255,0.22)');
+    // Subtle scan bars in background
+    for (let y = 2; y < 30; y += 3) px(ctx, 2, y, 'rgba(0,240,255,0.06)', 28, 1);
+
+    // Armored cyber-collar & jacket
+    px(ctx, 4, 23, '#0f172a', 24, 8);
+    px(ctx, 6, 22, '#1e293b', 20, 9);
+    px(ctx, 8, 22, '#334155', 16, 4);
+    px(ctx, 10, 22, '#00f0ff', 12, 2);
+    px(ctx, 12, 24, '#09111e', 8, 7);
+    px(ctx, 15, 25, '#05ffa1', 2, 4);
+
+    // Hair & tactical hood
+    px(ctx, 8, 4, '#111827', 16, 16);
+    px(ctx, 7, 7, '#1e293b', 18, 13);
+    // Neon magenta cyberpunk hair bangs
+    px(ctx, 9, 4, '#e11d48', 14, 3);
+    px(ctx, 10, 4, '#ff2a6d', 10, 2);
+    px(ctx, 8, 6, '#be123c', 4, 7);
+    px(ctx, 21, 6, '#be123c', 3, 5);
+
+    // Sculpted face & neck shading
+    px(ctx, 13, 19, '#94a3b8', 6, 4);
+    px(ctx, 10, 9, '#e2e8f0', 12, 11);
+    px(ctx, 10, 17, '#cbd5e1', 12, 3);
+    px(ctx, 11, 19, '#94a3b8', 10, 1);
+
+    // Iconic glowing curved Cyberpunk Visor
+    px(ctx, 8, 11, '#040d18', 16, 5);
+    px(ctx, 9, 12, '#0891b2', 14, 3);
+    px(ctx, 10, 12, '#00f0ff', 12, 2);
+    px(ctx, 11, 12, '#ffffff', 4, 1);
+    px(ctx, 18, 12, '#cffafe', 3, 1);
+
+    // Headset & comm mic
+    px(ctx, 6, 12, '#475569', 3, 5);
+    px(ctx, 7, 13, '#05ffa1', 1, 2);
+    px(ctx, 23, 12, '#475569', 3, 5);
+    px(ctx, 9, 17, '#334155', 5, 1);
+
+    // Subtle confident smirk
+    px(ctx, 14, 18, '#64748b', 4, 1);
+
+    // Crisp HUD corner brackets
+    px(ctx, 1, 1, '#00f0ff', 5, 1); px(ctx, 1, 1, '#00f0ff', 1, 5);
+    px(ctx, 26, 1, '#00f0ff', 5, 1); px(ctx, 30, 1, '#00f0ff', 1, 5);
+    px(ctx, 1, 30, '#ff2a6d', 5, 1); px(ctx, 1, 26, '#ff2a6d', 1, 5);
+    px(ctx, 26, 30, '#ff2a6d', 5, 1); px(ctx, 30, 26, '#ff2a6d', 1, 5);
     return c;
   }
 

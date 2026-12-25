@@ -188,14 +188,15 @@ body.crt-on::after {
   display: flex;
 }
 
-/* ---- LIVE PIXEL-ART FACTORY DIORAMA ---- */
+/* ---- LIVE HI-BIT PIXEL-ART FACTORY DIORAMA ---- */
 .diorama-wrap {
   width: 100%;
-  aspect-ratio: 264 / 136;
-  max-height: 36dvh;
-  min-height: 158px;
-  background: #050811;
+  aspect-ratio: 480 / 250;
+  max-height: 35dvh;
+  min-height: 168px;
+  background: #040711;
   border-bottom: 2px solid var(--cyan);
+  box-shadow: 0 4px 18px rgba(0, 240, 255, 0.14);
   position: relative;
   flex-shrink: 0;
   touch-action: none;
@@ -211,13 +212,143 @@ body.crt-on::after {
   image-rendering: crisp-edges;
 }
 
+/* ---- TACTILE CYBERPUNK OVERCLOCK THROTTLE LEVER ---- */
+.lever-dock {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 6px 10px;
+  background: linear-gradient(180deg, #101929 0%, #090e19 100%);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.lever-btn {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px 6px 8px;
+  background: linear-gradient(180deg, #16233a 0%, #0d1626 100%);
+  border: 2px solid #2b4266;
+  color: var(--text);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+  touch-action: none;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.lever-btn.pulled {
+  border-color: var(--crimson);
+  background: linear-gradient(180deg, #241022 0%, #150915 100%);
+  box-shadow: inset 0 2px 10px rgba(255, 42, 109, 0.35), 0 0 16px rgba(255, 42, 109, 0.45);
+}
+
+.lever-fill {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  background: linear-gradient(90deg, rgba(0, 240, 255, 0.22), rgba(255, 42, 109, 0.34));
+  pointer-events: none;
+  transition: width 0.09s linear;
+}
+
+/* Mechanical Industrial Throttle Slot + Animated Pull Handle */
+.lever-housing {
+  position: relative;
+  z-index: 2;
+  width: 34px;
+  height: 36px;
+  flex-shrink: 0;
+  background: #060a12;
+  border: 1px solid #334a6e;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 3px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.lever-slot {
+  width: 6px;
+  height: 28px;
+  background: linear-gradient(180deg, #00f0ff 0%, #1e293b 45%, #ff2a6d 100%);
+  opacity: 0.55;
+}
+
+.lever-knob {
+  position: absolute;
+  top: 4px;
+  left: 3px;
+  right: 3px;
+  height: 13px;
+  background: linear-gradient(180deg, #e2e8f0 0%, #64748b 55%, #334155 100%);
+  border: 1px solid #090d14;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 1px 0 #ffffff;
+  transition: transform 0.09s cubic-bezier(0.2, 0.9, 0.3, 1.2), background 0.1s;
+}
+
+.lever-knob::after {
+  content: "";
+  position: absolute;
+  left: 4px; right: 4px; top: 4px;
+  height: 3px;
+  background: var(--cyan);
+  box-shadow: 0 0 6px var(--cyan);
+}
+
+.lever-btn.pulled .lever-knob {
+  transform: translateY(15px);
+  background: linear-gradient(180deg, #fda4af 0%, #e11d48 60%, #881337 100%);
+}
+
+.lever-btn.pulled .lever-knob::after {
+  background: #facc15;
+  box-shadow: 0 0 8px #facc15;
+}
+
+.lever-copy {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lever-title {
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.lever-sub {
+  font-size: 10px;
+  color: var(--cyan);
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+}
+
+.lever-btn.pulled .lever-sub {
+  color: #fde68a;
+}
+
 /* ---- BULK BUY STRIP ---- */
 .bulk-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 6px 10px;
   background: #0a101b;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -272,9 +403,9 @@ body.crt-on::after {
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  background: linear-gradient(180deg, #111a2c 0%, #0c1321 100%);
-  border: 1px solid var(--border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background: linear-gradient(180deg, #121d31 0%, #0c1322 100%);
+  border: 1px solid #263957;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 
 .machine-card.mystery {
@@ -283,20 +414,21 @@ body.crt-on::after {
 }
 
 .m-icon-box {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   flex-shrink: 0;
-  background: #070b14;
+  background: radial-gradient(circle at 50% 50%, #101c30 0%, #060a12 85%);
   border: 2px solid var(--border);
   padding: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.7);
 }
 
 .m-icon-box img {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
 }
 
 .m-info {
