@@ -1,18 +1,21 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Clean 3-Tab Mobile-First UI Controller
-// Tabs: [FACTORY] · [UPGRADES (3-Lane Vertical Circuit Tree)] · [REBOOT / MEDALS]
+// NEONFORGE // SECTOR-09 — Award-Winning 3-Tab Mobile-First UI Controller
+// Features: NOVA-9 Interactive 4-Step Tutorial, 15 Escalating Missions,
+// Field Manual (?), Live Pixel Diorama, Vertical 3-Lane Circuit Tree, Reboot
 // ============================================================================
 
 class GameUI {
   constructor(engine) {
     this.engine = engine;
     this.activeTab = 'factory';
-    this.rebootSubTab = 'reboot'; // 'reboot' | 'medals'
-    this.buyMode = 1; // 1 | 10 | 'max'
+    this.rebootSubTab = 'reboot';
+    this.buyMode = 1;
     this.lastMachineSig = '';
     this.lastTreeSig = '';
     this.lastRebootSig = '';
     this.lastToastSig = '';
+    this.lastNovaSig = '';
+    this.lastMissionSig = '';
 
     this.mountShell();
     this.renderer = new DioramaRenderer(
@@ -31,29 +34,58 @@ class GameUI {
   }
 
   mountShell() {
+    const novaAvatar = SpriteAtlas.getNovaPortraitURL();
     document.getElementById('app').innerHTML = `
       <!-- SLIM TOP CASH BAR -->
       <header class="top-bar">
         <div class="cash-cluster">
           <div id="hud-credits" class="cash-main">₡0</div>
           <div class="cash-sub">
-            <span id="hud-cps">+₡1.5/s</span>
-            <span id="hud-frenzy" class="frenzy-pill" style="display:none;">🔥 5×</span>
+            <span id="hud-cps">+₡0.7/s</span>
+            <span id="hud-frenzy" class="frenzy-pill" style="display:none;">🔥 3×</span>
           </div>
         </div>
         <div class="top-right">
-          <div id="hud-shards" class="shard-pill" style="display:none;" title="Unspent Ψ Neural Shards give passive income!">0 Ψ</div>
+          <div id="hud-shards" class="shard-pill" style="display:none;" title="Unspent Ψ Shards boost passive income!">0 Ψ</div>
+          <button id="btn-help" class="icon-btn" title="Field Manual & Replay Tutorial">?</button>
           <button id="btn-sfx" class="icon-btn on" title="Toggle Sound">🔊</button>
           <button id="btn-sys" class="icon-btn" title="Options & Save">⚙</button>
         </div>
       </header>
 
+      <!-- NOVA-9 INTERACTIVE ONBOARDING BRIEFING -->
+      <div id="nova-card" class="nova-card hidden">
+        <img class="nova-avatar pixel-img" src="${novaAvatar}" alt="NOVA-9" />
+        <div class="nova-body">
+          <div class="nova-hdr">
+            <span id="nova-tag" class="nova-tag">NOVA-9 // STEP 1/4</span>
+            <span id="nova-prog" class="nova-prog">0/5</span>
+          </div>
+          <div id="nova-msg" class="nova-msg"></div>
+        </div>
+        <div class="nova-btns">
+          <button id="nova-cta" class="nova-cta" style="display:none;">GO</button>
+          <button id="nova-skip" class="nova-skip">SKIP</button>
+        </div>
+      </div>
+
       <!-- MAIN STAGE -->
       <main class="stage">
         <!-- TAB 1: FACTORY -->
         <section id="pane-factory" class="tab-pane active">
-          <div class="diorama-wrap">
+          <div id="diorama-wrap" class="diorama-wrap">
             <canvas id="diorama-canvas"></canvas>
+          </div>
+          <!-- COMPACT MISSION TRACKER (Appears after tutorial) -->
+          <div id="mission-bar" class="mission-bar hidden">
+            <div class="mission-info">
+              <div id="mission-title" class="mission-title"></div>
+              <div class="mission-sub">
+                <div class="mission-track"><div id="mission-fill" class="mission-fill" style="width:0%"></div></div>
+                <span id="mission-count" style="font-size:10px;color:var(--muted);flex-shrink:0;">0/10</span>
+              </div>
+            </div>
+            <button id="mission-claim" class="mission-claim">+₡250</button>
           </div>
           <div class="bulk-bar">
             <div class="bulk-group">
@@ -110,6 +142,48 @@ class GameUI {
       </nav>
 
       <div id="toast-stack" class="toast-stack"></div>
+
+      <!-- OPERATOR FIELD MANUAL (?) -->
+      <div id="guide-modal" class="modal-bg">
+        <div class="modal-card">
+          <div class="modal-hdr">
+            <span>NOVA-9 // FIELD MANUAL</span>
+            <button id="guide-close" class="icon-btn">✕</button>
+          </div>
+          <div class="guide-item">
+            <div class="guide-badge">1</div>
+            <div>
+              <strong style="color:var(--cyan);font-size:12px;">Tap or Hold the Factory</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Tap or press-and-hold anywhere on the live cyberpunk bay to drop extra items and build your <strong>Overclock Combo</strong> (up to 7.5×!).</div>
+            </div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-badge" style="background:var(--emerald);">2</div>
+            <div>
+              <strong style="color:var(--emerald);font-size:12px;">Buy Lines & Hit 25/50/100 Milestones</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Each machine tier physically appears on your factory floor. Reaching <strong>Lv.25, 50, 100+</strong> multiplies that line's output by <strong>2×–2.5×</strong>!</div>
+            </div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-badge" style="background:var(--amber);">3</div>
+            <div>
+              <strong style="color:var(--amber);font-size:12px;">3-Lane Circuit Tree & Glitch Drones</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Scroll <strong>UPGRADES</strong> to install Output, Overclock, and Synergy mods — and tap glowing <strong>Golden Glitch Drones</strong> in the sky for laser-blasted Frenzies!</div>
+            </div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-badge" style="background:var(--gold);">4</div>
+            <div>
+              <strong style="color:var(--gold);font-size:12px;">Neural Reboot Prestige (Ψ Shards)</strong>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">At <strong>₡5M</strong> run earnings, Reboot for permanent <strong>Ψ Neural Shards</strong> (+10% passive income each) and unlock permanent Reboot Perks!</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button id="btn-replay-tut" class="action-btn cyan" style="flex:1;">REPLAY TUTORIAL</button>
+            <button id="guide-ok" class="action-btn emerald" style="flex:1;">GOT IT</button>
+          </div>
+        </div>
+      </div>
 
       <!-- OPTIONS / SAVE MODAL -->
       <div id="sys-modal" class="modal-bg">
@@ -169,6 +243,46 @@ class GameUI {
       this.refreshFast();
     });
 
+    // Mission claim button
+    document.getElementById('mission-claim').addEventListener('click', () => {
+      if (this.engine.claimMission()) {
+        this.lastMissionSig = '';
+        this.refreshFast();
+      }
+    });
+
+    // NOVA-9 tutorial CTA & Skip
+    document.getElementById('nova-cta').addEventListener('click', () => {
+      const st = this.engine.tutorialStep;
+      if (st === 2 && this.activeTab !== 'upgrades') {
+        this.switchTab('upgrades');
+      } else if (st === 3) {
+        this.engine.completeTutorial();
+        this.switchTab('factory');
+      }
+      this.lastNovaSig = '';
+      this.refreshFast();
+    });
+    document.getElementById('nova-skip').addEventListener('click', () => {
+      this.engine.completeTutorial();
+      this.lastNovaSig = '';
+      this.refreshFast();
+    });
+
+    // Field Manual (?)
+    document.getElementById('btn-help').addEventListener('click', () => {
+      document.getElementById('guide-modal').classList.add('open');
+    });
+    document.getElementById('guide-close').addEventListener('click', () => document.getElementById('guide-modal').classList.remove('open'));
+    document.getElementById('guide-ok').addEventListener('click', () => document.getElementById('guide-modal').classList.remove('open'));
+    document.getElementById('btn-replay-tut').addEventListener('click', () => {
+      this.engine.tutorialStep = 0;
+      this.lastNovaSig = '';
+      document.getElementById('guide-modal').classList.remove('open');
+      this.switchTab('factory');
+      this.refreshFast();
+    });
+
     // Reboot sub-tabs
     document.getElementById('sub-reboot').addEventListener('click', () => {
       this.rebootSubTab = 'reboot';
@@ -185,7 +299,7 @@ class GameUI {
       this.refreshRebootTab();
     });
 
-    // Sound & Settings modal
+    // Sound & Options modal
     const syncOpts = () => {
       const sfxOn = SFX.enabled;
       const crtOn = document.body.classList.contains('crt-on');
@@ -243,6 +357,7 @@ class GameUI {
     this.activeTab = tab;
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tab}`));
+    this.lastNovaSig = '';
     if (tab === 'upgrades') this.refreshUpgradeTree(true);
     else if (tab === 'reboot') {
       this.lastRebootSig = '';
@@ -250,6 +365,79 @@ class GameUI {
     } else {
       this.refreshMachines(true);
     }
+    this.refreshTutorialAndMission();
+  }
+
+  // ---- NOVA-9 GUIDED TUTORIAL + LIVE MISSION TRACKER ----
+  refreshTutorialAndMission() {
+    const e = this.engine;
+    const st = e.tutorialStep;
+    const nova = document.getElementById('nova-card');
+    const dior = document.getElementById('diorama-wrap');
+    const upgTabBtn = document.querySelector('.nav-btn[data-tab="upgrades"]');
+    const scrapBuyBtn = document.querySelector('[data-buy="scrap_bot"]');
+
+    // Manage pulsing target spotlights cleanly
+    dior.classList.toggle('tut-ring', st === 0 && this.activeTab === 'factory');
+    if (upgTabBtn) upgTabBtn.classList.toggle('tut-ring', st === 2 && this.activeTab !== 'upgrades');
+    if (scrapBuyBtn) scrapBuyBtn.classList.toggle('tut-ring', st === 1 && this.activeTab === 'factory' && !scrapBuyBtn.disabled);
+
+    if (st >= 0 && st <= 3) {
+      const progVal = st === 0 ? `${Math.min(5, e.stats.taps)}/5 TAPS`
+        : st === 1 ? `${Math.min(3, e.getTotalMachines())}/3 BOTS`
+        : st === 2 ? `${e.getUpgradeCount()}/1 MOD`
+        : 'READY!';
+      const sig = `${st}_${progVal}_${this.activeTab}`;
+      if (sig !== this.lastNovaSig) {
+        this.lastNovaSig = sig;
+        nova.classList.remove('hidden');
+        document.getElementById('nova-tag').textContent = `NOVA-9 // BRIEFING ${st + 1}/4`;
+        document.getElementById('nova-prog').textContent = progVal;
+        const msgEl = document.getElementById('nova-msg');
+        const ctaEl = document.getElementById('nova-cta');
+
+        if (st === 0) {
+          msgEl.innerHTML = 'Welcome to Sector-09! <strong>Tap or hold the Factory</strong> below to crank cash & charge your Overclock Combo.';
+          ctaEl.style.display = 'none';
+        } else if (st === 1) {
+          msgEl.innerHTML = 'Nice! Buy <strong>Scrap Bots</strong> below to grow passive ₡/s. Reach <strong>Lv.25</strong> on any line for a <strong>2× Milestone</strong>!';
+          ctaEl.style.display = 'none';
+        } else if (st === 2) {
+          msgEl.innerHTML = this.activeTab === 'upgrades'
+            ? 'Tap any <strong>glowing emerald node</strong> below to install your first circuit upgrade!'
+            : 'Cash ready! Open <strong>⚡ UPGRADES</strong> at the bottom to install your first circuit mod.';
+          ctaEl.style.display = this.activeTab === 'upgrades' ? 'none' : 'inline-block';
+          ctaEl.textContent = 'OPEN →';
+        } else {
+          msgEl.innerHTML = 'You\'re set! Blast rogue <strong>Golden Glitch Drones</strong> in the sky for Frenzies, claim <strong>Missions</strong>, and <strong>Reboot</strong> at ₡5M for Ψ Shards!';
+          ctaEl.style.display = 'inline-block';
+          ctaEl.textContent = 'START! →';
+        }
+      }
+      // Hide mission bar while tutorial is active so screen stays ultra-clean
+      document.getElementById('mission-bar').classList.add('hidden');
+      return;
+    }
+
+    // Tutorial complete -> hide NOVA-9 card, show sleek Mission Goal Strip!
+    nova.classList.add('hidden');
+    const bar = document.getElementById('mission-bar');
+    const m = e.getCurrentMission();
+    if (!m) {
+      bar.classList.add('hidden');
+      return;
+    }
+    const mSig = `${m.id}_${m.cur}_${m.ready}`;
+    if (mSig === this.lastMissionSig) return;
+    this.lastMissionSig = mSig;
+    bar.classList.remove('hidden');
+    bar.classList.toggle('ready', m.ready);
+    const pct = Math.min(100, Math.round((m.cur / m.target) * 100));
+    document.getElementById('mission-title').innerHTML = `<span>★ MISSION ${e.missionIndex + 1}/${MISSIONS.length}</span> ${m.desc}`;
+    document.getElementById('mission-fill').style.width = `${pct}%`;
+    document.getElementById('mission-count').textContent = `${m.cur}/${m.target}`;
+    const claimBtn = document.getElementById('mission-claim');
+    claimBtn.textContent = m.ready ? `CLAIM ${m.rewardLabel}` : m.rewardLabel;
   }
 
   // ---- TAB 1: ASSEMBLY LINE MACHINE CARDS ----
@@ -338,7 +526,6 @@ class GameUI {
         });
       });
     } else {
-      // Fast in-place button state update without destroying DOM!
       document.querySelectorAll('[data-buy]').forEach(btn => {
         const mid = btn.dataset.buy;
         const qty = this.buyMode === 'max' ? Math.max(1, e.getMaxAffordable(mid)) : this.buyMode;
@@ -355,16 +542,13 @@ class GameUI {
   // ---- TAB 2: VERTICAL 3-LANE CIRCUIT UPGRADE TREE ----
   refreshUpgradeTree(force = false) {
     const e = this.engine;
-    const sig = UPGRADE_TREE.map(u => (e.hasUpgrade(u.id) ? '2' : e.canBuyUpgrade(u.id) ? '1' : e.isUpgradeReqMet(u.id) ? '0' : '_')).join('');
+    const sig = UPGRADE_TREE.map(u => (e.hasUpgrade(u.id) ? '2' : e.canBuyUpgrade(u.id) ? '1' : e.isUpgradeReqMet(u.id) ? '0' : '_')).join('') + '_t' + e.tutorialStep;
     if (!force && sig === this.lastTreeSig) return;
     this.lastTreeSig = sig;
 
-    // Group into 11 rows of 3 lanes
     const rows = [];
     for (let r = 0; r <= 10; r++) {
-      const rowNodes = [0, 1, 2].map(lane => UPGRADE_TREE.find(u => u.row === r && u.lane === lane));
-      // Progressive row reveal: always show first 4 rows, and show up to 2 rows beyond highest bought row
-      rows.push(rowNodes);
+      rows.push([0, 1, 2].map(lane => UPGRADE_TREE.find(u => u.row === r && u.lane === lane)));
     }
 
     let highestUnlockedRow = 1;
@@ -382,8 +566,9 @@ class GameUI {
         const reqMet = e.isUpgradeReqMet(u.id);
         const afford = e.canBuyUpgrade(u.id);
         const cls = bought ? 'bought' : afford ? 'afford avail' : reqMet ? 'avail' : 'locked';
+        const tutGlow = (e.tutorialStep === 2 && afford) ? 'tut-ring' : '';
         html += `
-          <button class="tree-node lane-${u.lane} ${cls}" data-uid="${u.id}">
+          <button class="tree-node lane-${u.lane} ${cls} ${tutGlow}" data-uid="${u.id}">
             <div class="tn-name">${u.name}</div>
             <div class="tn-desc">${u.effect}</div>
             <div class="tn-foot ${bought ? 'done' : afford ? 'ok' : 'no'}">
@@ -437,12 +622,13 @@ class GameUI {
           <div class="stat-row"><span>Total Machines Owned:</span><strong>${e.getTotalMachines()}</strong></div>
           <div class="stat-row"><span>Factory Taps:</span><strong>${fmt(e.stats.taps)}</strong></div>
           <div class="stat-row"><span>Golden Drones Blasted:</span><strong style="color:var(--gold)">${e.stats.goldenHits}</strong></div>
+          <div class="stat-row"><span>Missions Completed:</span><strong style="color:var(--amber)">${e.missionIndex}/${MISSIONS.length}</strong></div>
           <div class="stat-row"><span>Neural Reboots:</span><strong style="color:var(--gold)">${e.reboots}</strong></div>
           <div class="stat-row"><span>Offline Efficiency:</span><strong style="color:var(--cyan)">${Math.round(e.getOfflineEfficiency() * 100)}%</strong></div>
           <div class="stat-row"><span>Playtime:</span><strong>${mins}m ${secs}s</strong></div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;margin:10px 0 7px;font-size:11px;font-weight:800;">
-          <span style="color:var(--emerald);">MEDALS (${doneCount}/${ACHIEVEMENTS.length})</span>
+          <span style="color:var(--emerald);">MEDALS (+3% EACH · ${doneCount}/${ACHIEVEMENTS.length})</span>
           <span style="color:var(--gold);">BONUS: ${e.getAchievementMult().toFixed(2)}×</span>
         </div>
         <div class="grid-2">
@@ -460,7 +646,6 @@ class GameUI {
       return;
     }
 
-    // Neural Reboot sub-tab
     const pending = e.getPendingShards();
     const thresh = e.getRebootThreshold();
     const pct = Math.min(100, Math.round((e.stats.runCredits / thresh) * 100));
@@ -468,7 +653,7 @@ class GameUI {
     if (sig === this.lastRebootSig) return;
     this.lastRebootSig = sig;
 
-    const perShardPct = Math.round((0.10 + 0.10 * e.rebLvl('r_shard_power')) * 100);
+    const perShardPct = Math.round((0.10 + 0.05 * e.rebLvl('r_shard_power')) * 100);
     const passivePct = Math.round((e.getShardPassiveMult() - 1) * 100);
 
     scroll.innerHTML = `
@@ -562,14 +747,12 @@ class GameUI {
       sp.style.display = 'none';
     }
 
-    // Auto-buy pill visibility
     const ab = document.getElementById('btn-autobuy');
     const hasAuto = e.hasUpgrade('u_autobuy_1') || e.hasUpgrade('u_autobuy_2') || e.rebLvl('r_keep_auto') > 0;
     ab.style.display = hasAuto ? 'inline-block' : 'none';
     ab.textContent = e.autoBuyEnabled ? 'AUTO: ON' : 'AUTO: OFF';
     ab.classList.toggle('active', e.autoBuyEnabled);
 
-    // Bottom nav badges
     const availUpg = UPGRADE_TREE.filter(u => e.canBuyUpgrade(u.id)).length;
     const bu = document.getElementById('badge-upg');
     bu.style.display = availUpg > 0 ? 'inline-block' : 'none';
@@ -580,12 +763,12 @@ class GameUI {
     br.style.display = pending > 0 ? 'inline-block' : 'none';
     br.textContent = `+${fmt(pending)}Ψ`;
 
-    // Active tab live updates
+    this.refreshTutorialAndMission();
+
     if (this.activeTab === 'factory') this.refreshMachines(false);
     else if (this.activeTab === 'upgrades') this.refreshUpgradeTree(false);
     else if (this.activeTab === 'reboot') this.refreshRebootTab();
 
-    // Toasts
     const now = Date.now();
     e.toasts = e.toasts.filter(t => now - t.time < 3600);
     const tSig = e.toasts.map(t => t.id).join(',');
@@ -612,6 +795,8 @@ class GameUI {
     this.lastMachineSig = '';
     this.lastTreeSig = '';
     this.lastRebootSig = '';
+    this.lastNovaSig = '';
+    this.lastMissionSig = '';
     this.refreshMachines(true);
     this.refreshUpgradeTree(true);
     if (this.activeTab === 'reboot') this.refreshRebootTab();

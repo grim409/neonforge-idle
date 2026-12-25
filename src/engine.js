@@ -1,10 +1,10 @@
 // ============================================================================
-// NEONFORGE // SECTOR-09 — Incremental Factory Simulation Engine
-// Clean, fast, balanced for hours of play across 8 machines, 33-node tree,
-// milestones, Golden Glitch Drones, Auto-Buyers, and Neural Reboot Prestige.
+// NEONFORGE // SECTOR-09 — Balanced Incremental Factory Simulation Engine
+// Fixes tap double-dipping bug and tunes combo, milestones, golden drones,
+// and Neural Reboot scaling for satisfying hours-long progression.
 // ============================================================================
 
-const SAVE_KEY = 'neonforge_v2_save';
+const SAVE_KEY = 'neonforge_v3_save';
 
 function fmt(n) {
   if (!Number.isFinite(n)) return '0';
@@ -27,14 +27,15 @@ class GameEngine {
   constructor() {
     this.toasts = [];
     this.offlineReport = null;
-    this.goldenDrone = null; // { x, y, vx, life }
-    this.goldenCooldown = 28; // First golden drone arrives fairly quickly (~28s) for fun!
+    this.goldenDrone = null;
+    this.goldenCooldown = 55;
     this.frenzyTimer = 0;
     this.frenzyMult = 1;
     this.combo = 1.0;
     this.autoPulseAccum = 0;
     this.autoBuyAccum = 0;
     this.didAutoPulseVisual = false;
+    this.shakeRequest = 0;
     this.saveTimer = 0;
     this.achTimer = 0;
     this.initFreshState();
@@ -42,15 +43,17 @@ class GameEngine {
 
   initFreshState() {
     this.credits = 0;
-    this.shards = 0; // Ψ Neural Shards (unspent also give passive bonus!)
+    this.shards = 0;
     this.totalShardsEarned = 0;
     this.reboots = 0;
 
-    this.machines = { scrap_bot: 1 }; // Start with 1 active Scrap Bot running immediately!
+    this.machines = { scrap_bot: 1 };
     this.upgrades = {};
     this.rebootUpgrades = {};
     this.achievements = {};
     this.autoBuyEnabled = true;
+    this.tutorialStep = 0; // 0: Tap/Hold 5x, 1: Buy 2 Scrap Bots, 2: Install 1 Upgrade, 3: Final tip, 4: Done
+    this.missionIndex = 0;
 
     this.stats = {
       runCredits: 0,
@@ -65,10 +68,9 @@ class GameEngine {
     this.frenzyTimer = 0;
     this.frenzyMult = 1;
     this.goldenDrone = null;
-    this.goldenCooldown = 26;
+    this.goldenCooldown = 48;
   }
 
-  // ---- HELPERS ----
   hasUpgrade(id) { return !!this.upgrades[id]; }
   rebLvl(id) { return this.rebootUpgrades[id] || 0; }
   getUpgradeCount() { return Object.values(this.upgrades).filter(Boolean).length; }
@@ -76,10 +78,57 @@ class GameEngine {
     return Object.values(this.machines).reduce((s, n) => s + (n || 0), 0);
   }
 
+  // ---- GUIDED TUTORIAL & 15 ESCALATING MISSIONS ----
+  advanceTutorialIfReady() {
+    if (this.tutorialStep === 0 && (this.stats.taps >= 5 || this.combo >= 1.5)) {
+      this.tutorialStep = 1;
+    }
+    if (this.tutorialStep === 1 && this.getTotalMachines() >= 3) {
+      this.tutorialStep = 2;
+    }
+    if (this.tutorialStep === 2 && this.getUpgradeCount() >= 1) {
+      this.tutorialStep = 3;
+    }
+  }
+
+  completeTutorial() {
+    this.tutorialStep = 4;
+    // Launch a celebratory Golden Glitch Drone 2 seconds later so new players experience it!
+    if (!this.goldenDrone) this.goldenCooldown = Math.min(this.goldenCooldown, 2.5);
+    this.saveGame();
+  }
+
+  getCurrentMission() {
+    if (typeof MISSIONS === 'undefined' || this.missionIndex >= MISSIONS.length) return null;
+    const m = MISSIONS[this.missionIndex];
+    const [cur, target] = m.prog(this);
+    return { ...m, cur, target, ready: cur >= target };
+  }
+
+  claimMission() {
+    const m = this.getCurrentMission();
+    if (!m || !m.ready) return false;
+    if (m.reward.credits) this.addCredits(m.reward.credits);
+    if (m.reward.shards) {
+      this.shards += m.reward.shards;
+      this.totalShardsEarned += m.reward.shards;
+    }
+    if (m.reward.frenzy) {
+      this.frenzyMult = Math.max(this.frenzyMult, m.reward.frenzy);
+      this.frenzyTimer = Math.max(this.frenzyTimer, m.reward.dur || 20);
+    }
+    this.missionIndex++;
+    this.shakeRequest = 0.22;
+    this.notify(`★ MISSION COMPLETE: ${m.title} (${m.rewardLabel})`, 'golden');
+    if (typeof SFX !== 'undefined') SFX.play('milestone');
+    this.saveGame();
+    return true;
+  }
+
   // ---- MULTIPLIER CALCULATIONS ----
   getMilestoneBaseMult() {
-    if (this.hasUpgrade('u_mile_2')) return 3.2;
-    if (this.hasUpgrade('u_mile_1')) return 2.5;
+    if (this.hasUpgrade('u_mile_2')) return 2.5;
+    if (this.hasUpgrade('u_mile_1')) return 2.25;
     return 2.0;
   }
 
@@ -103,41 +152,41 @@ class GameEngine {
 
   getAchievementMult() {
     const count = Object.values(this.achievements).filter(Boolean).length;
-    const per = this.hasUpgrade('u_omega_3') ? 1.10 : 1.05;
+    const per = this.hasUpgrade('u_omega_3') ? 1.05 : 1.03;
     return Math.pow(per, count);
   }
 
   getShardPassiveMult() {
     if (this.shards <= 0) return 1;
-    const perShard = 0.10 + 0.10 * this.rebLvl('r_shard_power');
+    const perShard = 0.10 + 0.05 * this.rebLvl('r_shard_power');
     return 1 + this.shards * perShard;
   }
 
-  getGlobalMult() {
+  // Permanent/upgrade global multiplier (excluding temporary combo & frenzy)
+  getBaseGlobalMult() {
     let m = 1;
-    // Tree global upgrades
     for (const u of UPGRADE_TREE) {
       if (!this.hasUpgrade(u.id)) continue;
       if (u.type === 'global_mult') m *= u.value;
       else if (u.type === 'machine_and_global') m *= u.gmult;
     }
-    // Factory Mesh Network: +0.8% per total machine owned
     if (this.hasUpgrade('u_syn_all')) {
-      m *= (1 + this.getTotalMachines() * 0.008);
+      m *= (1 + this.getTotalMachines() * 0.003);
     }
-    // Darknet Vault: unspent credits log10 interest
     if (this.hasUpgrade('u_interest') && this.credits > 10) {
-      m *= (1 + 0.12 * Math.log10(this.credits));
+      m *= (1 + 0.04 * Math.log10(this.credits));
     }
-    // Reboot Tree permanent bonuses
-    m *= (1 + 0.40 * this.rebLvl('r_speed'));
+    m *= (1 + 0.25 * this.rebLvl('r_speed'));
     if (this.rebLvl('r_megaproject') > 0 && this.reboots > 0) {
-      m *= Math.pow(1 + 0.50 * this.rebLvl('r_megaproject'), Math.min(20, this.reboots));
+      m *= (1 + 0.15 * this.rebLvl('r_megaproject') * Math.min(25, this.reboots));
     }
-    // Unspent Ψ Shards passive bonus + Achievements
     m *= this.getShardPassiveMult();
     m *= this.getAchievementMult();
-    // Active Hold/Tap Overclock Combo & Golden Frenzy
+    return m;
+  }
+
+  getGlobalMult() {
+    let m = this.getBaseGlobalMult();
     m *= this.combo;
     if (this.frenzyTimer > 0) m *= this.frenzyMult;
     return m;
@@ -148,7 +197,6 @@ class GameEngine {
     if (!def) return 0;
     let unit = def.baseCps;
 
-    // Specific machine upgrades
     for (const u of UPGRADE_TREE) {
       if (!this.hasUpgrade(u.id)) continue;
       if (u.type === 'machine_mult' && u.target === id) unit *= u.value;
@@ -158,20 +206,17 @@ class GameEngine {
       else if (u.type === 'singularity_boost' && id === 'singularity_core') unit *= u.mult;
     }
 
-    // Cross-machine synergies
     if (this.hasUpgrade('u_syn_1') && id === 'scrap_bot') {
-      unit *= (1 + (this.machines.wafer_etcher || 0) * 0.08);
+      unit *= (1 + (this.machines.wafer_etcher || 0) * 0.04);
     }
     if (this.hasUpgrade('u_deck_1') && id === 'wafer_etcher') {
-      unit *= (1 + (this.machines.deck_stamper || 0) * 0.06);
+      unit *= (1 + (this.machines.deck_stamper || 0) * 0.03);
     }
     if (this.hasUpgrade('u_foundry_1') && id !== 'drone_foundry' && id !== 'quantum_forge' && id !== 'singularity_core') {
-      unit *= (1 + (this.machines.drone_foundry || 0) * 0.10);
+      unit *= (1 + (this.machines.drone_foundry || 0) * 0.04);
     }
 
-    // Machine milestone multiplier
     unit *= this.getMachineMilestoneInfo(id).mult;
-
     return unit * this.getGlobalMult();
   }
 
@@ -185,43 +230,47 @@ class GameEngine {
     return sum;
   }
 
-  // ---- TAP / HOLD OVERCLOCK ----
+  // ---- TAP / HOLD OVERCLOCK (NO DOUBLE-MULTIPLYING!) ----
   getMaxCombo() {
-    let cap = 2.5;
-    if (this.hasUpgrade('u_omega_2')) cap = 15.0;
-    else if (this.hasUpgrade('u_combo_3')) cap = 10.0;
-    else if (this.hasUpgrade('u_combo_2')) cap = 6.5;
-    else if (this.hasUpgrade('u_combo_1')) cap = 4.0;
-    cap += this.rebLvl('r_tap') * 1.0;
+    let cap = 2.0;
+    if (this.hasUpgrade('u_omega_2')) cap = 7.5;
+    else if (this.hasUpgrade('u_combo_3')) cap = 5.0;
+    else if (this.hasUpgrade('u_combo_2')) cap = 3.5;
+    else if (this.hasUpgrade('u_combo_1')) cap = 2.5;
+    cap += this.rebLvl('r_tap') * 0.5;
     return cap;
   }
 
   getCritChance() {
     let c = 0.03;
-    if (this.hasUpgrade('u_crit_1')) c += 0.12;
-    if (this.hasUpgrade('u_crit_2')) c += 0.15;
-    c += this.rebLvl('r_crit') * 0.08;
-    return Math.min(0.75, c);
+    if (this.hasUpgrade('u_crit_1')) c += 0.08;
+    if (this.hasUpgrade('u_crit_2')) c += 0.10;
+    c += this.rebLvl('r_crit') * 0.05;
+    return Math.min(0.55, c);
   }
 
   getCritMult() {
-    let m = this.hasUpgrade('u_crit_2') ? 20 : this.hasUpgrade('u_crit_1') ? 5 : 3;
-    m *= (1 + 0.5 * this.rebLvl('r_crit'));
+    let m = this.hasUpgrade('u_crit_2') ? 8 : this.hasUpgrade('u_crit_1') ? 4 : 2.5;
+    m *= (1 + 0.25 * this.rebLvl('r_crit'));
     return m;
   }
 
   getTapValue() {
-    const cps = this.getTotalCps();
-    let base = 2 * (this.hasUpgrade('u_tap_1') ? 2 : 1) * (1 + this.rebLvl('r_tap'));
-    let cpsPct = 0.015;
-    if (this.hasUpgrade('u_tap_1')) cpsPct += 0.01;
-    if (this.hasUpgrade('u_combo_2')) cpsPct += 0.03;
-    return Math.max(1, (base + cps * cpsPct) * this.getGlobalMult() / Math.max(1, this.combo) * this.combo);
+    // Clean single-application scaling:
+    // Flat click scales with globalMult, CPS contribution is ALREADY scaled by globalMult!
+    const currentCps = this.getTotalCps();
+    const tapPerkMult = (this.hasUpgrade('u_tap_1') ? 2 : 1) * (1 + 0.5 * this.rebLvl('r_tap'));
+    const flatTap = 1.0 * tapPerkMult * this.getGlobalMult();
+    let cpsShare = 0.005; // 0.5% of current CPS per tap base
+    if (this.hasUpgrade('u_tap_1')) cpsShare += 0.008;
+    if (this.hasUpgrade('u_combo_2')) cpsShare += 0.015;
+    const cpsTap = currentCps * cpsShare * (1 + 0.25 * this.rebLvl('r_tap'));
+    return Math.max(1, flatTap + cpsTap);
   }
 
   tapFactory(isAuto = false) {
     const maxC = this.getMaxCombo();
-    const boost = isAuto ? (this.hasUpgrade('u_combo_3') ? 0.12 : 0.04) : 0.22;
+    const boost = isAuto ? (this.hasUpgrade('u_combo_3') ? 0.08 : 0.025) : 0.12;
     this.combo = Math.min(maxC, this.combo + boost);
     if (this.combo > this.stats.maxComboReached) this.stats.maxComboReached = this.combo;
 
@@ -230,6 +279,7 @@ class GameEngine {
     this.addCredits(amount);
     if (!isAuto) {
       this.stats.taps++;
+      this.advanceTutorialIfReady();
       if (typeof SFX !== 'undefined') SFX.play('tap');
     }
     return { amount, crit };
@@ -237,7 +287,7 @@ class GameEngine {
 
   // ---- BULK BUY MACHINES ----
   getMachineCostDiscount() {
-    return Math.pow(0.88, this.rebLvl('r_discount'));
+    return Math.pow(0.92, this.rebLvl('r_discount'));
   }
 
   getBulkCost(id, qty) {
@@ -268,9 +318,11 @@ class GameEngine {
     const prevMile = this.getMachineMilestoneInfo(id).reached;
     this.credits -= cost;
     this.machines[id] = (this.machines[id] || 0) + qty;
+    this.advanceTutorialIfReady();
     const newInfo = this.getMachineMilestoneInfo(id);
 
     if (newInfo.reached > prevMile) {
+      this.shakeRequest = 0.28;
       this.notify(`★ MILESTONE! ${MACHINE_MAP[id].name} ×${newInfo.prev} → ${this.getMilestoneBaseMult()}× OUTPUT!`, 'milestone');
       if (!silent && typeof SFX !== 'undefined') SFX.play('milestone');
     } else if (!silent && typeof SFX !== 'undefined') {
@@ -305,40 +357,41 @@ class GameEngine {
     const u = UPGRADE_MAP[id];
     this.credits -= u.cost;
     this.upgrades[id] = true;
+    this.advanceTutorialIfReady();
     this.notify(`UPGRADE INSTALLED: ${u.name}!`, 'tech');
     if (typeof SFX !== 'undefined') SFX.play('upgrade');
     return true;
   }
 
-  // ---- GOLDEN GLITCH DRONES ----
+  // ---- GOLDEN GLITCH DRONES (Exciting bursts without breaking pacing) ----
   hitGoldenDrone() {
     if (!this.goldenDrone) return null;
     this.goldenDrone = null;
     this.stats.goldenHits++;
-    const boost = (this.hasUpgrade('u_golden_2') ? 3 : 1) * (this.hasUpgrade('u_drone_luck') ? 2 : 1) * Math.pow(1.6, this.rebLvl('r_golden'));
+    this.shakeRequest = 0.32;
+    const boost = (this.hasUpgrade('u_golden_2') ? 1.75 : 1) * (this.hasUpgrade('u_drone_luck') ? 1.5 : 1) * (1 + 0.35 * this.rebLvl('r_golden'));
+    const baseCps = this.getTotalCps() / Math.max(1, this.combo) / (this.frenzyTimer > 0 ? this.frenzyMult : 1);
     const roll = Math.random();
     let shortLabel = '';
 
     if (roll < 0.45) {
-      // Frenzy!
-      const mult = Math.round(5 * Math.min(6, 1 + (boost - 1) * 0.4));
+      const mult = Math.round(3 * Math.min(3.5, 1 + (boost - 1) * 0.45) * 10) / 10;
       this.frenzyMult = mult;
-      this.frenzyTimer = 25;
+      this.frenzyTimer = 20;
       shortLabel = `🔥 ${mult}× FRENZY!`;
-      this.notify(`GLITCH DRONE INTERCEPTED: ${mult}× PRODUCTION FRENZY for 25s!`, 'golden');
+      this.notify(`GLITCH DRONE: ${mult}× PRODUCTION FRENZY for 20s!`, 'golden');
     } else if (roll < 0.80) {
-      // Massive instant cash drop!
-      const cash = Math.max(50, Math.round(this.getTotalCps() * 25 * boost));
+      const cash = Math.max(25, Math.round(baseCps * 14 * boost));
       this.addCredits(cash);
       shortLabel = `+₡${fmt(cash)}!`;
-      this.notify(`GLITCH DRONE LOOT: +₡${fmt(cash)} instant Credits!`, 'golden');
+      this.notify(`GLITCH DRONE LOOT: +₡${fmt(cash)} Credits!`, 'golden');
     } else {
-      // Max Combo + Turbo Frenzy!
       this.combo = this.getMaxCombo();
-      this.frenzyMult = Math.round(4 * Math.min(5, 1 + (boost - 1) * 0.35));
-      this.frenzyTimer = 18;
-      shortLabel = `⚡ MAX COMBO + ${this.frenzyMult}×!`;
-      this.notify(`OVERCLOCK STORM: MAX COMBO + ${this.frenzyMult}× FRENZY!`, 'golden');
+      const mult = Math.round(2.5 * Math.min(3, 1 + (boost - 1) * 0.35) * 10) / 10;
+      this.frenzyMult = mult;
+      this.frenzyTimer = 15;
+      shortLabel = `⚡ MAX COMBO + ${mult}×!`;
+      this.notify(`OVERCLOCK STORM: MAX COMBO + ${mult}× FRENZY!`, 'golden');
     }
 
     if (typeof SFX !== 'undefined') SFX.play('golden');
@@ -347,16 +400,16 @@ class GameEngine {
 
   // ---- NEURAL REBOOT PRESTIGE ----
   getRebootThreshold() {
-    return 100000; // ₡100K run credits to start earning Ψ Shards!
+    return 5000000; // ₡5M run credits — ~25-45 min active play for first Reboot!
   }
 
   getPendingShards() {
     if (this.stats.runCredits < this.getRebootThreshold()) return 0;
-    let raw = Math.pow(this.stats.runCredits / 50000, 0.48);
-    if (this.hasUpgrade('u_shard_amp1')) raw *= 1.4;
-    if (this.hasUpgrade('u_singularity_1')) raw *= 1.6;
-    if (this.hasUpgrade('u_omega_3')) raw *= 2.0;
-    raw *= (1 + 0.45 * this.rebLvl('r_shard_gain'));
+    let raw = Math.pow(this.stats.runCredits / 2500000, 0.42);
+    if (this.hasUpgrade('u_shard_amp1')) raw *= 1.3;
+    if (this.hasUpgrade('u_singularity_1')) raw *= 1.4;
+    if (this.hasUpgrade('u_omega_3')) raw *= 1.5;
+    raw *= (1 + 0.25 * this.rebLvl('r_shard_gain'));
     return Math.max(1, Math.floor(raw));
   }
 
@@ -386,7 +439,7 @@ class GameEngine {
     this.reboots++;
 
     const seedLvl = this.rebLvl('r_seed');
-    this.credits = seedLvl > 0 ? Math.floor(250 * Math.pow(6, seedLvl - 1)) : 0;
+    this.credits = seedLvl > 0 ? Math.floor(250 * Math.pow(5, seedLvl - 1)) : 0;
     this.stats.runCredits = 0;
     this.machines = { scrap_bot: 1 };
     this.upgrades = {};
@@ -405,7 +458,7 @@ class GameEngine {
     this.frenzyMult = 1;
     this.goldenDrone = null;
     this.saveGame();
-    this.notify(`NEURAL REBOOT COMPLETE! Claimed +${fmt(gain)} Ψ Neural Shards!`, 'golden');
+    this.notify(`NEURAL REBOOT COMPLETE! Claimed +${fmt(gain)} Ψ Shards!`, 'golden');
     if (typeof SFX !== 'undefined') SFX.play('reboot');
     return true;
   }
@@ -414,7 +467,6 @@ class GameEngine {
     return Math.min(1.0, 0.50 + 0.10 * this.rebLvl('r_offline'));
   }
 
-  // ---- MAIN SIMULATION STEP ----
   addCredits(amount) {
     if (amount <= 0) return;
     this.credits += amount;
@@ -430,13 +482,13 @@ class GameEngine {
     const cps = this.getTotalCps();
     this.addCredits(cps * dt);
 
-    // Overclock Combo smooth decay
+    // Overclock Combo decay
     if (this.combo > 1.0) {
-      const decay = this.hasUpgrade('u_combo_1') ? 0.24 : 0.42;
+      const decay = this.hasUpgrade('u_combo_1') ? 0.22 : 0.36;
       this.combo = Math.max(1.0, this.combo - decay * dt);
     }
 
-    // Frenzy countdown
+    // Frenzy timer
     if (this.frenzyTimer > 0) {
       this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
       if (this.frenzyTimer <= 0) this.frenzyMult = 1;
@@ -444,7 +496,7 @@ class GameEngine {
 
     // Auto-Pulse Daemon
     if (this.hasUpgrade('u_auto_tap')) {
-      const rate = this.hasUpgrade('u_omega_2') ? 12 : 4;
+      const rate = this.hasUpgrade('u_omega_2') ? 5 : 2;
       this.autoPulseAccum += rate * dt;
       while (this.autoPulseAccum >= 1) {
         this.autoPulseAccum -= 1;
@@ -458,7 +510,7 @@ class GameEngine {
     const hasAuto2 = this.hasUpgrade('u_autobuy_2');
     if (this.autoBuyEnabled && (hasAuto1 || hasAuto2)) {
       this.autoBuyAccum += dt;
-      if (this.autoBuyAccum >= 0.45) {
+      if (this.autoBuyAccum >= 0.5) {
         this.autoBuyAccum = 0;
         const limit = hasAuto2 ? 8 : 4;
         for (let i = 0; i < limit; i++) {
@@ -470,7 +522,7 @@ class GameEngine {
       }
     }
 
-    // Golden Glitch Drone spawner & flight
+    // Golden Glitch Drone spawner
     if (this.goldenDrone) {
       this.goldenDrone.x += this.goldenDrone.vx * dt;
       this.goldenDrone.life -= dt;
@@ -484,22 +536,22 @@ class GameEngine {
         this.goldenDrone = {
           x: fromLeft ? -8 : 272,
           y: 20 + Math.random() * 20,
-          vx: fromLeft ? 20 : -20,
+          vx: fromLeft ? 19 : -19,
           life: 16
         };
-        const freqMult = (this.hasUpgrade('u_drone_luck') ? 0.65 : 1) * Math.pow(0.88, this.rebLvl('r_golden'));
-        this.goldenCooldown = (38 + Math.random() * 26) * freqMult;
+        const freqMult = (this.hasUpgrade('u_drone_luck') ? 0.72 : 1) * Math.pow(0.90, this.rebLvl('r_golden'));
+        this.goldenCooldown = (55 + Math.random() * 30) * freqMult;
       }
     }
 
-    // Achievements & Auto-save
+    // Achievements
     this.achTimer += dt;
     if (this.achTimer >= 1.0) {
       this.achTimer = 0;
       for (const a of ACHIEVEMENTS) {
         if (!this.achievements[a.id] && a.check(this)) {
           this.achievements[a.id] = true;
-          this.notify(`★ MEDAL: ${a.name} (+5% Output!)`, 'milestone');
+          this.notify(`★ MEDAL: ${a.name} (+3% Output!)`, 'milestone');
           if (typeof SFX !== 'undefined') SFX.play('milestone');
         }
       }
@@ -517,10 +569,9 @@ class GameEngine {
     if (this.toasts.length > 4) this.toasts.shift();
   }
 
-  // ---- SAVE / LOAD / OFFLINE ----
   serialize() {
     return {
-      v: 2,
+      v: 3,
       savedAt: Date.now(),
       credits: this.credits,
       shards: this.shards,
@@ -531,13 +582,15 @@ class GameEngine {
       rebootUpgrades: this.rebootUpgrades,
       achievements: this.achievements,
       autoBuyEnabled: this.autoBuyEnabled,
+      tutorialStep: this.tutorialStep,
+      missionIndex: this.missionIndex,
       stats: this.stats,
       lastCps: this.getTotalCps() / Math.max(1, this.combo) / (this.frenzyTimer > 0 ? this.frenzyMult : 1)
     };
   }
 
   loadData(obj) {
-    if (!obj || typeof obj !== 'object' || obj.v !== 2) return false;
+    if (!obj || typeof obj !== 'object' || obj.v !== 3) return false;
     try {
       this.credits = Number(obj.credits) || 0;
       this.shards = Number(obj.shards) || 0;
@@ -548,6 +601,8 @@ class GameEngine {
       this.rebootUpgrades = obj.rebootUpgrades || {};
       this.achievements = obj.achievements || {};
       this.autoBuyEnabled = obj.autoBuyEnabled !== undefined ? !!obj.autoBuyEnabled : true;
+      this.tutorialStep = typeof obj.tutorialStep === 'number' ? obj.tutorialStep : 4;
+      this.missionIndex = Number(obj.missionIndex) || 0;
       this.stats = Object.assign({
         runCredits: 0, lifetimeCredits: 0, taps: 0, goldenHits: 0, maxComboReached: 1, playTimeSec: 0
       }, obj.stats || {});

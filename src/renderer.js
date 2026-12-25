@@ -669,9 +669,29 @@ class DioramaRenderer {
     bctx.globalAlpha = 1;
     bctx.textAlign = 'left';
 
-    // Blit crisp nearest-neighbor pixel buffer onto display canvas!
+    // Pulsing "TAP / HOLD HERE!" tutorial indicator during Step 0
+    if (eng.tutorialStep === 0) {
+      const pulse = 0.55 + 0.45 * Math.sin(t * 7);
+      const bx = 88, by = 78;
+      this.px(bx, by, `rgba(250, 204, 21, ${pulse})`, 88, 13);
+      this.px(bx + 1, by + 1, '#090d16', 86, 11);
+      bctx.fillStyle = '#facc15';
+      bctx.font = 'bold 6px monospace';
+      bctx.textAlign = 'center';
+      bctx.fillText('TAP OR HOLD HERE!', bx + 44, by + 9);
+      bctx.textAlign = 'left';
+    }
+
+    // Blit crisp nearest-neighbor pixel buffer onto display canvas (with celebration micro-shake!)
+    let sx = 0, sy = 0;
+    if (eng.shakeRequest > 0) {
+      eng.shakeRequest = Math.max(0, eng.shakeRequest - dt);
+      const amp = Math.ceil(eng.shakeRequest * 14);
+      sx = Math.round((Math.random() - 0.5) * amp);
+      sy = Math.round((Math.random() - 0.5) * amp);
+    }
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    this.ctx.drawImage(this.buf, 0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.drawImage(this.buf, sx, sy, this.canvas.width, this.canvas.height);
   }
 }

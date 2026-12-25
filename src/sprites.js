@@ -119,6 +119,41 @@ const SpriteAtlas = (() => {
     return c;
   }
 
+  function bakeNovaPortrait() {
+    const { c, ctx } = make(24, 24);
+    // Dark tactical backdrop + scan accent
+    px(ctx, 0, 0, '#070b14', 24, 24);
+    px(ctx, 1, 1, '#0e172a', 22, 22);
+    px(ctx, 2, 2, '#142542', 20, 1);
+    // Tactical cyber-jacket shoulders + glowing collar
+    px(ctx, 4, 18, '#1e293b', 16, 5);
+    px(ctx, 6, 17, '#334155', 12, 6);
+    px(ctx, 8, 17, '#00f0ff', 8, 2);
+    px(ctx, 9, 19, '#0f172a', 6, 4);
+    // Cybernetic hair / hood silhouette
+    px(ctx, 6, 4, '#111827', 12, 12);
+    px(ctx, 5, 6, '#1e293b', 14, 9);
+    px(ctx, 7, 3, '#ff2a6d', 10, 2); // Neon hair streak
+    px(ctx, 6, 5, '#e11d48', 3, 4);
+    // Face
+    px(ctx, 8, 7, '#cbd5e1', 8, 9);
+    px(ctx, 9, 15, '#94a3b8', 6, 2);
+    // Iconic glowing Cyberpunk Visor
+    px(ctx, 7, 9, '#04121c', 10, 4);
+    px(ctx, 8, 10, '#00f0ff', 8, 2);
+    px(ctx, 9, 10, '#ffffff', 3, 1);
+    px(ctx, 14, 10, '#99faff', 2, 1);
+    // Headset comm LED
+    px(ctx, 5, 11, '#475569', 2, 3);
+    px(ctx, 5, 12, '#05ffa1', 1, 1);
+    px(ctx, 17, 11, '#475569', 2, 3);
+    // Subtle smile & corner frame pips
+    px(ctx, 11, 14, '#475569', 2, 1);
+    px(ctx, 1, 1, '#00f0ff', 3, 1); px(ctx, 1, 1, '#00f0ff', 1, 3);
+    px(ctx, 20, 22, '#00f0ff', 3, 1); px(ctx, 22, 20, '#00f0ff', 1, 3);
+    return c;
+  }
+
   return {
     getMachineIconURL(id) {
       const k = 'm_' + id;
@@ -129,6 +164,10 @@ const SpriteAtlas = (() => {
       const k = 'i_' + id;
       if (!cache[k]) cache[k] = bakeItem(id);
       return cache[k];
+    },
+    getNovaPortraitURL() {
+      if (!cache.nova) cache.nova = bakeNovaPortrait().toDataURL();
+      return cache.nova;
     }
   };
 })();
