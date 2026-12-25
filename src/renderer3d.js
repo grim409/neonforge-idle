@@ -1561,9 +1561,9 @@ class DioramaRenderer {
       panelGroup.add(swBase, swPin);
     }
 
-    // ---- LEFT HALF OF CONTROL PANEL: BIG 3D MECHANICAL OVERCLOCK LEVER + ANALOG PSI DIAL + 8-BAR METER ----
+    // ---- RIGHT HALF OF CONTROL PANEL: BIG 3D MECHANICAL OVERCLOCK LEVER + ANALOG PSI DIAL + 8-BAR METER ----
     const leverUnit = new THREE.Group();
-    leverUnit.position.set(-0.37, 0.14, -0.02);
+    leverUnit.position.set(0.37, 0.14, -0.02);
     leverUnit.scale.set(0.94, 0.94, 0.94);
 
     const leverHousing = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.82), ironMat);
@@ -1664,9 +1664,9 @@ class DioramaRenderer {
     leverUnit.add(this.leverHitbox);
     panelGroup.add(leverUnit);
 
-    // ---- RIGHT HALF OF CONTROL PANEL: THE 3D UPGRADE BLOCK OF CONTROLS! ----
+    // ---- LEFT HALF OF CONTROL PANEL: THE 3D UPGRADE BLOCK OF CONTROLS! ----
     const blockUnit = new THREE.Group();
-    blockUnit.position.set(0.28, 0.14, -0.02);
+    blockUnit.position.set(-0.28, 0.14, -0.02);
     blockUnit.scale.set(0.87, 0.87, 0.87);
 
     const blockBox = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.16, 0.88), ironMat);
@@ -1921,7 +1921,7 @@ class DioramaRenderer {
       this.leverShake = 0.14;
       this.holdAccum = 0;
       if (window.SFX) window.SFX.play('lever_pull');
-      const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x - 0.34, 4.75, 7.18));
+      const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x + 0.40, 4.75, 7.18));
       this.doPulse(sp.x, sp.y - 16);
     } else if (!isHeld && this.holdingLever) {
       this.holdingLever = false;
@@ -2106,7 +2106,7 @@ class DioramaRenderer {
       this.holdAccum += dt;
       if (this.holdAccum >= 0.16) {
         this.holdAccum -= 0.16;
-        const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x - 0.34, 4.7, 7.18));
+        const sp = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x + 0.40, 4.7, 7.18));
         this.doPulse(sp.x + (Math.random() - 0.5) * 32, sp.y - 18);
       }
     }
@@ -2450,7 +2450,7 @@ class DioramaRenderer {
 
     // Clean tutorial prompt over the 3D Overclock Lever only on Step 0 or while actively boosting!
     if (eng.tutorialStep === 0 || this.holdingLever) {
-      const leverPos = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x - 0.34, 4.92, 7.22));
+      const leverPos = this.projectToScreen(new THREE.Vector3(this.towerGroup.position.x + 0.40, 4.92, 7.22));
       if (leverPos.y > 140 && leverPos.y < h - 75) {
         const txt = this.holdingLever
           ? `OVERCLOCK ${eng.combo.toFixed(1)}×`

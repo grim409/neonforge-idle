@@ -454,7 +454,7 @@ class GameUI {
         const ctaEl = document.getElementById('nova-cta');
 
         if (st === 0) {
-          msgEl.innerHTML = 'Welcome to Control Tower 09! <strong>Grab & hold the red 3D Lever</strong> on your left console to overclock the conveyors below!';
+          msgEl.innerHTML = 'Welcome to Control Tower 09! <strong>Grab & hold the red 3D Lever</strong> on your right console to overclock the conveyors below!';
           ctaEl.style.display = 'none';
         } else if (st === 1) {
           msgEl.innerHTML = this.activeTab === 'build'
