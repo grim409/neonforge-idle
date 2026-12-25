@@ -106,15 +106,15 @@ class FactoryRenderer {
     this.viewH = h;
     this.dpr = dpr;
 
-    // Fit grid cleanly with margin
-    const pad = 28;
-    const maxTileW = (w - pad * 2) / this.engine.gridW;
-    const maxTileH = (h - pad * 2) / this.engine.gridH;
-    // Prefer crisp pixel multiples of 12 or 24 when possible, min 28px
-    const raw = Math.max(26, Math.min(72, Math.floor(Math.min(maxTileW, maxTileH))));
+    // Fit grid cleanly with tighter margin on mobile screens
+    const padX = w < 520 ? 10 : 28;
+    const padY = h < 360 ? 18 : 26;
+    const maxTileW = (w - padX * 2) / this.engine.gridW;
+    const maxTileH = (h - padY * 2) / this.engine.gridH;
+    const raw = Math.max(24, Math.min(72, Math.floor(Math.min(maxTileW, maxTileH))));
     this.tileSize = raw;
     this.offsetX = Math.floor((w - this.tileSize * this.engine.gridW) / 2);
-    this.offsetY = Math.floor((h - this.tileSize * this.engine.gridH) / 2);
+    this.offsetY = Math.floor((h - this.tileSize * this.engine.gridH) / 2) + 4;
   }
 
   screenToTile(clientX, clientY) {
@@ -149,7 +149,9 @@ class FactoryRenderer {
         if (this.hooks.onBuildChange) this.hooks.onBuildChange();
         return;
       }
-      if (tool === 'inspect') {
+
+      const existing = this.engine.grid[tile.y][tile.x].building;
+      if (tool === 'inspect' || (this.engine.tutorialStep === 0 && existing)) {
         this.selectedTile = tile;
         this.engine.manualBoostTile(tile.x, tile.y);
         if (this.hooks.onInspect) this.hooks.onInspect(tile);
@@ -159,8 +161,11 @@ class FactoryRenderer {
       // Placing a building
       const dir = this.hooks.getDir ? this.hooks.getDir() : 0;
       const res = this.engine.placeBuilding(tile.x, tile.y, tool, dir);
-      if (!res.ok && res.reason) {
-        this.engine.spawnPopup(tile.x + 0.5, tile.y + 0.3, res.reason, '#ff2a6d');
+      if (!res.ok) {
+        this.selectedTile = tile;
+        if (existing) this.engine.manualBoostTile(tile.x, tile.y);
+        if (res.reason) this.engine.spawnPopup(tile.x + 0.5, tile.y + 0.3, res.reason, '#ff2a6d');
+        if (this.hooks.onInspect) this.hooks.onInspect(tile);
       } else {
         this.selectedTile = tile;
         if (this.hooks.onBuildChange) this.hooks.onBuildChange();
@@ -437,6 +442,91 @@ class FactoryRenderer {
       // Drone sprite hovering slightly above
       const dspr = SpriteAtlas.getDrone(droneFrame);
       ctx.drawImage(dspr, Math.round(dx - dronePx / 2), Math.round(dy - dronePx / 2 - 5), dronePx, dronePx);
+    }
+
+    // 6.5 Crisp On-Canvas World Labels (makes every building & vein instantly readable!)
+    if (eng.showLabels && ts >= 32) {
+      const shortLabels = {
+        miner_si: ['MINER', '#00f0ff'],
+        miner_fe: ['SCRAP', '#ff8c42'],
+        tap_cy: ['CRYO', '#38bdf8'],
+        smelter: ['SMELT', '#ff8c42'],
+        wafer_fab: ['WAFER', '#2dd4bf'],
+        refinery: ['OPTIC', '#f472b6'],
+        circuit_press: ['DECK', '#ffb000'],
+        bio_loom: ['LOOM', '#05ffa1'],
+        qcore_fab: ['Q-CORE', '#ff2a6d'],
+        singularity_loom: ['AI', '#facc15'],
+        export: ['SELL ₡', '#05ffa1'],
+        lab: ['DATA Δ', '#00f0ff'],
+        generator: ['PWR ⚡', '#ffb000'],
+        plasma_gen: ['PLASMA', '#00f0ff'],
+        beacon: ['BOOST', '#ff2a6d'],
+        cooler: ['COOL', '#38bdf8'],
+        drone_hub: ['DRONE', '#05ffa1'],
+        splitter: ['SPLIT', '#05ffa1']
+      };
+      const fontSize = ts < 44 ? 8 : 9;
+      ctx.font = `bold ${fontSize}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let y = 0; y < eng.gridH; y++) {
+        for (let x = 0; x < eng.gridW; x++) {
+          const tile = eng.grid[y][x];
+          const px = ox + x * ts;
+          const py = oy + y * ts;
+          let tag = null, col = '#cbd5e1';
+          if (tile.building && shortLabels[tile.building.type]) {
+            [tag, col] = shortLabels[tile.building.type];
+          } else if (!tile.building && tile.vein) {
+            tag = tile.vein === 'silicon' ? 'Si 2.5×' : tile.vein === 'alloy' ? 'Fe 2.5×' : 'Cy 2.5×';
+            col = ITEMS[tile.vein].color;
+          }
+          if (!tag) continue;
+          const tw = Math.min(ts - 2, ctx.measureText(tag).width + 6);
+          const tx = Math.round(px + (ts - tw) / 2);
+          const ty = Math.round(py + 1);
+          ctx.fillStyle = 'rgba(5, 8, 15, 0.84)';
+          ctx.fillRect(tx, ty, tw, fontSize + 3);
+          ctx.fillStyle = col;
+          ctx.fillText(tag, px + ts / 2, ty + 1.5);
+        }
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    // 6.8 Pulsing Tutorial Target Spotlight on Canvas
+    if (eng.tutorialStep === 0 || eng.tutorialStep === 2) {
+      let target = null;
+      let callout = '';
+      if (eng.tutorialStep === 0) {
+        // Highlight starter Silicon Miner
+        target = eng.grid[1]?.[0]?.building ? { x: 0, y: 1 } : null;
+        callout = 'TAP TO BOOST!';
+      } else if (eng.tutorialStep === 2) {
+        // Highlight empty silicon vein at (2,5) or any open tile next to belt
+        target = (!eng.grid[5]?.[2]?.building) ? { x: 2, y: 5 } : (!eng.grid[2]?.[1]?.building ? { x: 1, y: 2 } : null);
+        callout = 'PLACE HERE!';
+      }
+      if (target) {
+        const pulse = 0.55 + 0.45 * Math.sin(this.animClock * 7);
+        const rx = ox + target.x * ts;
+        const ry = oy + target.y * ts;
+        ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rx - 2, ry - 2, ts + 4, ts + 4);
+        ctx.font = 'bold 10px monospace';
+        const cw = ctx.measureText(callout).width + 10;
+        const cx = Math.max(4, Math.min(this.viewW - cw - 4, rx + ts / 2 - cw / 2));
+        const cy = Math.max(4, ry - 18);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(cx, cy, cw, 15);
+        ctx.fillStyle = '#090d14';
+        ctx.textAlign = 'center';
+        ctx.fillText(callout, cx + cw / 2, cy + 11);
+        ctx.textAlign = 'left';
+      }
     }
 
     // 7. Render Hover Ghost Preview & Selected Tile Frame

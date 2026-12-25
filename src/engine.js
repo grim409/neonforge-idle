@@ -80,6 +80,10 @@ class GameEngine {
     this.ascUpgrades = {};
     this.achievements = {};
 
+    this.tutorialStep = 0; // 0: Crank Miner, 1: Overdrive, 2: Place Building, 3: Buy Upgrade, 4: Done
+    this.showLabels = true;
+    this.showAllTabs = false;
+
     this.stats = {
       runCredits: 0,
       lifetimeCredits: 0,
@@ -92,7 +96,9 @@ class GameEngine {
       mythicCrafted: 0,
       contractsDone: 0,
       runContractsDone: 0,
-      playTimeSec: 0
+      playTimeSec: 0,
+      buildingsPlaced: 0,
+      manualCranks: 0
     };
 
     this.overdriveCharge = 60; // 0..100
@@ -253,7 +259,9 @@ class GameEngine {
     }
     this.credits -= check.cost;
     tile.building = this.createBuildingInstance(type, dir);
+    this.stats.buildingsPlaced = (this.stats.buildingsPlaced || 0) + 1;
     this.recalcGridStats();
+    this.advanceTutorialIfReady();
     this.spawnParticles(x + 0.5, y + 0.5, '#00f0ff', 7);
     if (typeof SFX !== 'undefined') SFX.play('place');
     return { ok: true };
@@ -310,7 +318,9 @@ class GameEngine {
     if (def.cycleTime) {
       b.progress = Math.min(1.0, b.progress + 0.38);
       b.pulseFlash = 1.0;
-      this.overdriveCharge = Math.min(100, this.overdriveCharge + 4);
+      this.overdriveCharge = Math.min(100, this.overdriveCharge + 5);
+      this.stats.manualCranks = (this.stats.manualCranks || 0) + 1;
+      this.advanceTutorialIfReady();
       this.spawnParticles(x + 0.5, y + 0.5, '#facc15', 5);
       if (typeof SFX !== 'undefined') SFX.play('crank');
       return true;
@@ -319,12 +329,54 @@ class GameEngine {
       const gain = Math.max(1, Math.floor(2 * this.getDataMult()));
       this.addData(gain);
       b.pulseFlash = 1.0;
+      this.stats.manualCranks = (this.stats.manualCranks || 0) + 1;
+      this.advanceTutorialIfReady();
       this.spawnPopup(x + 0.5, y + 0.2, `+${fmt(gain)}Δ`, '#00f0ff');
       this.spawnParticles(x + 0.5, y + 0.5, '#00f0ff', 4);
       if (typeof SFX !== 'undefined') SFX.play('crank');
       return true;
     }
     return false;
+  }
+
+  // ---- PROGRESSIVE DISCLOSURE & GUIDED TUTORIAL ----
+  getUnlockedTechCount() {
+    return Object.entries(this.tech).filter(([k, v]) => k !== 'tech_root' && v > 0).length;
+  }
+
+  isTabVisible(tab) {
+    if (this.showAllTabs) return true;
+    if (tab === 'factory' || tab === 'tech') return true;
+    if (tab === 'contracts') {
+      return this.stats.totalShipped >= 18 || this.getUnlockedTechCount() >= 1 || this.ascensions > 0;
+    }
+    if (tab === 'ascension') {
+      return this.stats.runCredits >= 25000 || this.ascensions > 0 || this.cores > 0;
+    }
+    if (tab === 'archive') {
+      return this.getUnlockedTechCount() >= 1 || Object.values(this.achievements).filter(Boolean).length >= 2 || this.ascensions > 0;
+    }
+    return true;
+  }
+
+  isThermalsVisible() {
+    return this.showAllTabs || this.techLvl('tech_thermal') > 0 || this.netHeat >= 22 || this.netHeat < 0;
+  }
+
+  advanceTutorialIfReady() {
+    if (this.tutorialStep === 0 && (this.stats.manualCranks || 0) >= 1) {
+      this.tutorialStep = 1;
+    }
+    if (this.tutorialStep === 1 && (this.stats.overdrives || 0) >= 1) {
+      this.tutorialStep = 2;
+    }
+    if (this.tutorialStep === 2 && (this.stats.buildingsPlaced || 0) >= 1) {
+      this.tutorialStep = 3;
+    }
+    if (this.tutorialStep === 3 && this.getUnlockedTechCount() >= 1) {
+      this.tutorialStep = 4;
+      this.notify('TUTORIAL COMPLETE! Contracts & Stats unlocked — build your cyber-empire!', 'contract');
+    }
   }
 
   // ---- GLOBAL MULTIPLIERS ----
@@ -366,6 +418,7 @@ class GameEngine {
     this.overdriveActive = this.overdriveMaxDur;
     this.overdriveCharge = 0;
     this.stats.overdrives++;
+    this.advanceTutorialIfReady();
     this.notify(`OVERDRIVE SURGE ENGAGED (${this.getOverdriveMult().toFixed(1)}× SPEED)!`, 'surge');
     if (typeof SFX !== 'undefined') SFX.play('overdrive');
     return true;
@@ -557,6 +610,7 @@ class GameEngine {
     if (id === 'tech_grid3' && this.gridW < 14) this.buildEmptyGrid(14, 10);
 
     this.recalcGridStats();
+    this.advanceTutorialIfReady();
     this.notify(`UNLOCKED: ${t.name}${t.maxLevel > 1 ? ` Lv.${this.tech[id]}` : ''}`, 'tech');
     if (typeof SFX !== 'undefined') SFX.play('upgrade');
     return true;
@@ -806,7 +860,7 @@ class GameEngine {
     if (tile.building) tile.building.pulseFlash = 1.0;
 
     const popupColor = item.quality >= 3 ? '#facc15' : item.quality === 2 ? '#00f0ff' : item.quality === 1 ? '#e2e8f0' : '#05ffa1';
-    this.spawnPopup(x + 0.5, y + 0.25, `+₡${fmt(earn)}`, popupColor);
+    this.spawnPopup(x + 0.5, y + 0.02, `+₡${fmt(earn)}`, popupColor);
     this.spawnParticles(x + 0.5, y + 0.5, def.color, item.quality > 0 ? 7 : 3);
   }
 
@@ -817,7 +871,7 @@ class GameEngine {
     this.addData(earn);
     const tile = this.grid[y][x];
     if (tile.building) tile.building.pulseFlash = 1.0;
-    this.spawnPopup(x + 0.5, y + 0.25, `+${fmt(earn)}Δ`, '#00f0ff');
+    this.spawnPopup(x + 0.5, y + 0.02, `+${fmt(earn)}Δ`, '#00f0ff');
     this.spawnParticles(x + 0.5, y + 0.5, '#00f0ff', 3);
   }
 
@@ -1276,6 +1330,9 @@ class GameEngine {
       buildings,
       contracts: this.contracts,
       blueprint: this.blueprint,
+      tutorialStep: this.tutorialStep,
+      showLabels: this.showLabels,
+      showAllTabs: this.showAllTabs,
       lastCps: this.creditsPerSec,
       lastDps: this.dataPerSec
     };
@@ -1297,9 +1354,17 @@ class GameEngine {
       this.stats = Object.assign({
         runCredits: 0, lifetimeCredits: 0, runData: 0, totalShipped: 0,
         produced: {}, exportedTypes: {}, overdrives: 0, qualityCrafted: 0,
-        mythicCrafted: 0, contractsDone: 0, runContractsDone: 0, playTimeSec: 0
+        mythicCrafted: 0, contractsDone: 0, runContractsDone: 0, playTimeSec: 0,
+        buildingsPlaced: 0, manualCranks: 0
       }, obj.stats || {});
       this.blueprint = obj.blueprint || null;
+      if (typeof obj.tutorialStep === 'number') {
+        this.tutorialStep = obj.tutorialStep;
+      } else {
+        this.tutorialStep = (this.getUnlockedTechCount() > 0 || this.ascensions > 0) ? 4 : 0;
+      }
+      this.showLabels = obj.showLabels !== undefined ? !!obj.showLabels : true;
+      this.showAllTabs = !!obj.showAllTabs;
 
       this.grid = [];
       this.buildEmptyGrid(obj.gridW || 8, obj.gridH || 6);
