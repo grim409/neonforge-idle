@@ -213,14 +213,58 @@ export function buildSign(k, name) {
   k.sign(name.slice(4), -w / 2 + 24 * s, 2.98, -1.16, s, '#3cf0d8', { e: 0.75 });
 }
 
-export function buildTurretBase(k) {
-  k.cyl(0, 0.16, 0.35, 0.85, 0.32, 'y', C.steel, { seg: 12 }).cyl(0, 0.36, 0.35, 0.66, 0.1, 'y', C.hazard, { seg: 12, p: P.HAZARD }).cyl(0, 0.6, 0.35, 0.4, 0.5, 'y', C.dark, { seg: 10 }).ring(0, 0.46, 0.35, 0.5, 0.06, 'y', C.mint, { e: 1.4, seg: 14 });
+// ---- The sentry --------------------------------------------------------------
+// Grows with the upgrades you buy. `t` holds the step count of each part, see
+// SENTRY_PARTS in data.js. Everything is sized to read at 18 pixels per unit.
+const AMMO = ['#7ff5e0', '#ffc24a', '#a56bff', '#4fb8ff'];
+export const ammoColor = t => AMMO[t.ammo];
+export function barrelLayout(t) {
+  const n = 1 + t.barrels, wide = 0.22 + t.calibre * 0.035, gap = wide + 0.13;
+  return { xs: Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap), wide, len: 0.95 + t.calibre * 0.13 + (t.ammo === 3 ? 0.25 : 0) };
+}
+export function buildTurretBase(k, t) {
+  const pl = t.plating, z = 0.35, metal = pl >= 3 ? '#c9a24e' : C.steel;
+  k.cyl(0, 0.16, z, 0.85, 0.32, 'y', C.steel, { seg: 12 }).cyl(0, 0.36, z, 0.66, 0.1, 'y', C.hazard, { seg: 12, p: P.HAZARD }).cyl(0, 0.6, z, 0.4, 0.5, 'y', C.dark, { seg: 10 }).ring(0, 0.46, z, 0.5, 0.06, 'y', ammoColor(t), { e: 1.4, seg: 14 });
+  // Armour: sandbag-low skirts first, then wings, then a full bunker
+  if (pl >= 1) for (const s of [-1, 1]) k.box(s * 0.78, 0, z + 0.3, 0.5, 0.52, 0.5, metal, { p: P.PANEL, top: C.light }).box(s * 0.78, 0.18, z + 0.57, 0.3, 0.1, 0.03, C.mint, { e: 1.2 });
+  if (pl >= 2) { for (const s of [-1, 1]) k.box(s * 1.24, 0, z + 0.1, 0.5, 0.78, 0.8, '#5d6088', { p: P.PANEL, top: C.light }).box(s * 1.24, 0.78, z + 0.1, 0.34, 0.1, 0.6, metal); k.box(0, 0, z + 0.72, 1.1, 0.34, 0.22, C.hazard, { p: P.HAZARD }); }
+  if (pl >= 3) for (const s of [-1, 1]) k.box(s * 1.66, 0, z, 0.42, 1.06, 0.9, '#6d7099', { p: P.PANEL, top: metal }).box(s * 1.66, 0.3, z + 0.47, 0.16, 0.5, 0.03, C.mint, { e: 1.6 }).box(s * 1.24, 0.88, z, 0.3, 0.2, 0.3, metal);
+  if (pl >= 4) for (const s of [-1, 1]) k.box(s * 1.66, 1.06, z, 0.5, 0.14, 1.0, metal).box(s * 1.66, 1.2, z, 0.22, 0.26, 0.22, C.pale).box(s * 1.66, 1.46, z, 0.28, 0.1, 0.28, C.mint, { e: 2 }).box(s * 0.78, 0.52, z + 0.3, 0.56, 0.1, 0.56, metal);
+  // Shield pylons at the roof corners
+  if (t.pylons >= 1) for (const s of [-1, 1]) {
+    const h = t.pylons >= 2 ? 1.25 : 0.8;
+    k.box(s * 2.75, 0, 1.05, 0.34, 0.2, 0.34, C.steel).box(s * 2.75, 0.2, 1.05, 0.14, h, 0.14, C.pale).ring(s * 2.75, 0.2 + h * 0.55, 1.05, 0.2, 0.06, 'y', '#4fe6c4', { e: 1.8, seg: 10 }).box(s * 2.75, 0.2 + h, 1.05, 0.26, 0.26, 0.26, '#4fe6c4', { e: 2 });
+    if (t.pylons >= 2) k.ring(s * 2.75, 0.2 + h * 0.85, 1.05, 0.26, 0.06, 'y', '#4fe6c4', { e: 1.8, seg: 10 });
+  }
 }
 // Points up (+y); the renderer rolls it toward its target
-export function buildTurretHead(k) {
-  k.cyl(0, 0, 0, 0.46, 0.56, 'z', '#5d5f86', { seg: 12 }).cyl(0, 0, 0.3, 0.26, 0.08, 'z', C.mint, { e: 1.5, seg: 10 }).cyl(0, 0, 0.35, 0.12, 0.06, 'z', C.ink, { seg: 8 });
-  for (const x of [-0.23, 0.23]) k.box(x, 0.2, 0, 0.19, 1.0, 0.22, C.pale).box(x, 0.62, 0, 0.25, 0.12, 0.28, C.hazard).box(x, 1.2, 0, 0.25, 0.18, 0.28, C.steel).box(x, 1.38, 0, 0.11, 0.04, 0.13, C.warm, { e: 1.8 });
-  k.box(-0.5, -0.24, 0, 0.18, 0.5, 0.4, C.steel).box(0.5, -0.24, 0, 0.18, 0.5, 0.4, C.steel).box(0, -0.52, 0, 0.6, 0.2, 0.36, C.dark);
+export function buildTurretHead(k, t) {
+  const { xs, wide: w, len } = barrelLayout(t), col = ammoColor(t), r = 0.42 + t.calibre * 0.035 + t.barrels * 0.03, half = (xs[xs.length - 1] - xs[0]) / 2 + w / 2;
+  const gold = t.halo > 0, body = gold ? '#d8b25a' : ['#5d5f86', '#666a94', '#7277a4', '#8288b6', '#959bc8'][t.calibre];
+  k.cyl(0, 0, 0, r, 0.56, 'z', body, { seg: 12 }).cyl(0, 0, 0.3, r * 0.58, 0.08, 'z', col, { e: 1.5, seg: 10 }).cyl(0, 0, 0.35, r * 0.28, 0.06, 'z', C.ink, { seg: 8 });
+  k.box(0, 0.16, 0, half * 2 + 0.1, 0.22, 0.42, body, { p: P.PANEL });
+  for (const x of xs) {
+    if (t.ammo === 3) { // Rail-Lance: two rails with the charge glowing between them
+      for (const s of [-1, 1]) k.box(x + s * w * 0.36, 0.3, 0, w * 0.32, len, 0.26, C.pale);
+      k.box(x, 0.3, -0.02, w * 0.4, len - 0.06, 0.12, col, { e: 1.1 });
+      for (const q of [0.3, 0.62, 0.94]) k.box(x, 0.3 + (len - 0.12) * q, 0, w + 0.1, 0.1, 0.32, C.steel);
+    } else {
+      k.box(x, 0.2, 0, w * 0.82, len, 0.22, C.pale).box(x, 0.2 + len * 0.42, 0, w + 0.06, 0.12, 0.28, C.hazard);
+      if (t.ammo === 2) for (const q of [0.24, 0.6, 0.78]) k.box(x, 0.2 + len * q, 0, w + 0.08, 0.08, 0.32, col, { e: 1.3 });
+      k.box(x, 0.2 + len, 0, w + 0.06 + t.calibre * 0.02, 0.18, 0.28, C.steel).box(x, 0.38 + len, 0, w * 0.5, 0.04, 0.13, t.ammo ? col : C.warm, { e: 1.8 });
+    }
+  }
+  // Ammo drums on the shoulders
+  const sx = Math.max(r, half) + 0.1;
+  k.box(-sx, -0.24, 0, 0.18, 0.5, 0.4, C.steel).box(sx, -0.24, 0, 0.18, 0.5, 0.4, C.steel).box(0, -0.52, 0, 0.6, 0.2, 0.36, C.dark);
+  for (let i = 0; i < t.loader; i++) for (const s of [-1, 1]) k.cyl(s * (sx + 0.24), -0.18 + i * 0.27, 0.02, 0.17, 0.32, 'z', i % 2 ? '#c2813a' : '#d8963f', { seg: 8 }).cyl(s * (sx + 0.24), -0.18 + i * 0.27, 0.2, 0.08, 0.03, 'z', C.cream, { e: 0.9, seg: 6 });
+  // Targeting optics
+  if (t.optics >= 1) k.box(0, 0.3, 0.3, 0.2, 0.24, 0.24, C.ink).box(0, 0.36, 0.44, 0.12, 0.12, 0.04, C.red, { e: 2.6 });
+  if (t.optics >= 2) for (const s of [-1, 1]) k.box(s * 0.26, 0.3, 0.3, 0.16, 0.2, 0.2, C.ink).box(s * 0.26, 0.35, 0.42, 0.09, 0.09, 0.04, C.red, { e: 2.4 });
+}
+export function buildHalo(k) {
+  k.ring(0, 0, 0, 1.55, 0.1, 'y', '#ffc83a', { e: 1.5, seg: 28 }).ring(0, 0, 0, 1.3, 0.05, 'y', '#ff5fc8', { e: 1.4, seg: 28 });
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.box(Math.cos(a) * 1.55, -0.12, Math.sin(a) * 1.55, 0.2, 0.24, 0.2, '#ffe9a0', { e: 1.4 }); }
 }
 
 // ---- Raiders: the repo company's machines ------------------------------------

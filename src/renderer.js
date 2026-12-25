@@ -12,7 +12,7 @@ import {
 } from './pixelkit.js';
 import {
   SLAB, SLOTS, UNIT_LEVELS, MACHINE_MODELS, ITEM_MODELS, ROOM, ENEMY_MODELS, kitGeo, buildFloor, buildDock, buildShaft,
-  buildRoof, buildSign, buildTurretBase, buildTurretHead, buildCourier, buildTruck, buildStreet, buildPedestrian, buildWorker
+  buildRoof, buildSign, buildTurretBase, buildTurretHead, buildHalo, barrelLayout, ammoColor, buildCourier, buildTruck, buildStreet, buildPedestrian, buildWorker
 } from './models.js';
 
 const { W, D, H, GH } = TOWER;
@@ -21,6 +21,7 @@ const PITCH = 13 * Math.PI / 180, CP = Math.cos(PITCH), SP = Math.sin(PITCH);
 const V_MIN = -1.75;                            // lowest thing worth seeing: the far kerb
 const DOCK_X = [-3.2, 0, 3.2];
 const DOME = { x: 5.7, y: 3.9 };
+const TURRET_Y = 1.12, LOCKDOWN = 4, REBUILD = 1.3;
 const LIFT_X = W / 2 + 0.72;
 const v2 = (y, z) => y * CP - z * SP;           // world height on screen, in units
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -116,10 +117,11 @@ export class TowerRenderer {
     this.roof = new THREE.Group(); this.world.add(this.roof);
     add(kitGeo(buildRoof, 'NEONFORGE'), this.roof);
     this.sign = add(kitGeo(buildSign, 'NEONFORGE'), this.roof);
-    add(kitGeo(buildTurretBase), this.roof);
-    this.turret = add(kitGeo(buildTurretHead), this.roof);
-    this.turret.position.set(0, 1.12, 0.35);
-    this.aim = 0; this.recoil = 0;
+    this.turretBase = add(new THREE.BufferGeometry(), this.roof);
+    this.turret = add(new THREE.BufferGeometry(), this.roof);
+    this.halo = add(kitGeo(buildHalo), this.roof); this.halo.visible = false;
+    this.aim = 0; this.recoil = 0; this.pop = 1; this.dome = 1; this.barrel = 0;
+    this.setSentry(this.engine.getSentryLook());
     this.cables = add(kitGeo(k => { for (const x of [-3.5, 3.5]) k.box(x, 0, 0, 0.06, 14, 0.06, '#8794c4'); }), this.world); this.cables.visible = false;
 
     const B = (fn, max, coloured, ...a) => { const b = new Batch(kitGeo(fn, ...a), this.mat, max, coloured); this.world.add(b.mesh); return b; };
@@ -168,14 +170,16 @@ export class TowerRenderer {
     }
     for (const [id, f] of this.floors) {
       if (owned.some(m => m.id === id)) continue;
-      this.burst(0, f.y + 1.2, 1.5, 26, f.machine.color, 6);
-      f.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
-      this.world.remove(f.g); this.floors.delete(id);
+      this.burst(0, f.y + 1.2, 1.5, 26, f.machine.color, 6); this.dropFloor(id, f);
     }
     this.floorOrder = owned.map(m => this.floors.get(m.id));
     this.floorOrder.forEach((f, slot) => { f.slot = slot; f.ty = GH + slot * H; if (instant || f.y === 0) f.y = f.ty; });
     this.roofTarget = GH + this.floorOrder.length * H;
     if (instant || this.roofY === undefined) this.roofY = this.roofTarget;
+  }
+  dropFloor(id, f) {
+    f.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); });
+    this.world.remove(f.g); this.floors.delete(id);
   }
   unitCount(id) { const n = this.engine.machines[id] || 0; return UNIT_LEVELS.filter(l => n >= l).length; }
 
@@ -307,6 +311,7 @@ export class TowerRenderer {
 
   consumeFx() {
     for (const e of this.engine.fx.splice(0)) {
+      if (this.cine && e.t !== 'breach') continue;   // the stage belongs to the reboot
       if (e.t === 'pulse') {
         const f = this.floorOrder[Math.floor(Math.random() * this.floorOrder.length)];
         if (f) {
@@ -328,7 +333,8 @@ export class TowerRenderer {
       } else if (e.t === 'milestone') {
         const f = this.floors.get(e.machine);
         if (f) { this.float('×2 OUTPUT', 0, f.y + 1.6, 2, '#ffd24a', 2); this.burst(0, f.y + 1.2, 1.6, 30, f.machine.color, 7); this.light(0, f.y + 1.3, 2, 6, f.machine.color, 3, 0.7); f.press = 1.6; }
-      } else if (e.t === 'breach') { this.hurt = 1.2; this.burst(0, this.roofY + 1, 1, 40, '#ff3b5c', 8); this.light(0, this.roofY + 1.5, 2, 10, '#ff3b5c', 4, 0.8); }
+      } else if (e.t === 'breach') this.shatter();
+      else if (e.t === 'push') { this.float('PUSHING ON', 0, this.roofY + 2.6, 2, '#ffd24a', 2); this.light(0, this.roofY + 1.5, 2, 8, '#ffd24a', 2.4, 0.6); }
       else if (e.t === 'overheat') { this.hurt = 0.5; }
       else if (e.t === 'reboot') { this.flash = 1.4; this.applyDistrict(false); }
       else if (e.t === 'upgrade') { this.flash = Math.max(this.flash, 0.25); for (const f of this.floorOrder) f.press = 1; }
@@ -337,23 +343,119 @@ export class TowerRenderer {
   }
   fireShot(e) {
     const p = this.enemyPos.get(e.id); if (!p) return;
-    const ox = 0, oy = this.roofY + 1.12;
-    this.aimTarget = Math.atan2(-(p.x - ox), p.y - oy);
+    const L = this.look, t = L.tiers, { xs, len } = barrelLayout(t), oy = this.roofY + TURRET_Y;
+    this.aimTarget = Math.atan2(-p.x, p.y - oy);
     this.aim = lerp(this.aim, this.aimTarget, 0.75); this.recoil = 1;
-    const a = Math.atan2(p.y - oy, p.x - ox), side = (this.side = -(this.side || 1)) * 0.23;
-    const mx = ox + Math.cos(a) * 1.5 - Math.sin(a) * side, my = oy + Math.sin(a) * 1.5 + Math.cos(a) * side;
-    this.shots.push({ x: mx, y: my, tx: p.x, ty: p.y, age: 0, life: 0.13, crit: e.crit });
-    this.light(mx, my, 1.2, 4, e.crit ? '#ff5a9a' : '#7ff5e0', 2.2, 0.12);
-    this.burst(p.x, p.y, 0.7, e.crit ? 7 : 2, e.crit ? '#ff8ab8' : '#9dfff0', 4);
-    SFX.play('shot');
+    const a = Math.atan2(p.y - oy, p.x), side = -xs[this.barrel = (this.barrel + 1) % xs.length], far = 0.42 + len;
+    const mx = Math.cos(a) * far - Math.sin(a) * side, my = oy + Math.sin(a) * far + Math.cos(a) * side, col = e.crit ? '#ff5a9a' : ammoColor(t);
+    this.shots.push({ x: mx, y: my, tx: p.x, ty: p.y, age: 0, life: [0.13, 0.13, 0.17, 0.2][t.ammo], crit: e.crit, ammo: t.ammo, w: 0.1 + t.calibre * 0.022 + (e.crit ? 0.05 : 0), col });
+    this.light(mx, my, 1.2, 4 + t.calibre * 0.35, col, 2.2 - t.ammo * 0.45, 0.12);
+    this.burst(p.x, p.y, 0.7, (e.crit ? 6 : 2) + t.ammo, e.crit ? '#ff8ab8' : col, 4 + t.ammo);
+    SFX.play(['shot', 'shot_heavy', 'shot_plasma', 'shot_rail'][t.ammo]);
+  }
+  drawShot(s, u) {
+    const a = Math.atan2(s.ty - s.y, s.tx - s.x), x = lerp(s.x, s.tx, u), y = lerp(s.y, s.ty, u), k = s.crit ? 1.4 : 1;
+    this.glow.add(s.x, s.y, 1.2, { s: (s.ammo > 1 ? 0.6 : 0.9 + s.w) * (1 - u) + 0.1, color: s.col, gain: s.ammo > 1 ? 0.6 : 1.1 });
+    if (s.ammo === 3) { // a rail: the whole line lights up at once, then thins out
+      const d = Math.hypot(s.tx - s.x, s.ty - s.y), cx = (s.x + s.tx) / 2, cy = (s.y + s.ty) / 2, f = 1 - u;
+      this.bits.add(cx, cy + s.w * f * 0.9, 0.9, { sx: d, sy: s.w * 1.8 * f, sz: 0.1, rz: a, color: s.col, gain: 1.3 });
+      this.bits.add(cx, cy + s.w * f * 0.4, 1.0, { sx: d, sy: s.w * 0.6 * f, sz: 0.1, rz: a, color: '#ffffff', gain: 1.5 });
+      this.glow.add(s.tx, s.ty, 1.2, { s: 0.9 * f * k + 0.1, color: s.col, gain: 1 }); return;
+    }
+    if (s.ammo === 2) { // plasma: a fat slow ball with a wake
+      this.glow.add(x, y, 1.2, { s: 0.7 * k, color: s.col, gain: 1.1 });
+      this.bits.add(x, y + s.w, 0.95, { s: s.w * 2.1, rz: a, color: '#fff', gain: 2.4 });
+      for (let i = 1; i < 4; i++) { const b = Math.max(0, u - i * 0.09); this.bits.add(lerp(s.x, s.tx, b), lerp(s.y, s.ty, b) + s.w, 0.9, { s: s.w * (2 - i * 0.45), rz: a, color: s.col, gain: 2 - i * 0.3 }); }
+      return;
+    }
+    this.bits.add(x, y, 0.9, { sx: (s.ammo ? 1.35 : 1) * k, sy: s.w, sz: 0.1, rz: a, color: s.ammo && !s.crit ? '#ffe08a' : s.crit ? '#ff6fa8' : '#b0fff0', gain: 2.6 });
+    if (s.ammo) this.glow.add(x, y, 1, { s: 0.45, color: s.col, gain: 0.8 });
+  }
+
+  // ==== The sentry grows as it is upgraded ====================================
+  setSentry(look) {
+    const old = this.look; this.look = look;
+    if (old && old.sig === look.sig) return;
+    this.turretBase.geometry.dispose(); this.turret.geometry.dispose();
+    this.turretBase.geometry = kitGeo(buildTurretBase, look.tiers); this.turret.geometry = kitGeo(buildTurretHead, look.tiers);
+    this.halo.visible = look.tiers.halo > 0;
+    if (!old || look.mark <= old.mark || this.cine) return;
+    this.pop = 0; const c = ammoColor(look.tiers), y = this.roofY + TURRET_Y;
+    this.burst(0, y, 1.2, 26, c, 6); this.burst(0, y - 0.8, 1.2, 12, '#ffd9a0', 4); this.light(0, y + 0.4, 1.8, 7, c, 3.2, 0.6);
+    this.float('SENTRY MK ' + look.mark, 0, y + 1.6, 2, '#ffd24a', 2); SFX.play('built');
+  }
+  // The dome goes to pieces. Lockdown lights and the rebuild follow from en.lockdown.
+  shatter() {
+    this.hurt = 1; this.dome = 0; const y = this.roofY;
+    for (let i = 0; i < 46; i++) {
+      const a = Math.PI * (i + Math.random()) / 46, out = 0.5 + Math.random() * 0.5, dx = Math.cos(a), dy = Math.sin(a), v = 2 + Math.random() * 5;
+      this.parts.push({ x: dx * DOME.x * (i % 3 ? 1 : out), y: y + dy * DOME.y * (i % 3 ? 1 : out), z: 1.2 + Math.random(), vx: dx * v, vy: dy * v + 1.5, g: 9, life: 0.9 + Math.random() * 0.8, age: 0, s: 0.28 + Math.random() * 0.42, thin: 0.5, rz: a, spin: (Math.random() - 0.5) * 16, c: i % 4 ? '#6ff0dc' : '#ffffff' });
+    }
+    this.burst(0, y + 1, 1, 34, '#ff3b5c', 8); this.light(0, y + 1.5, 2.4, 11, '#ff4a5c', 3.4, 0.9);
+    this.shots.push({ boom: true, x: 0, y: y + 1.4, age: 0, life: 0.4, r: 3 });
+  }
+
+  // ==== Reboot: the tower dies floor by floor, folds, and rises again =========
+  // The engine has already rebooted by now. This only holds the old building on
+  // screen for a few seconds, so skipping it (or closing the tab) loses nothing.
+  playReboot(info, done) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    this.cine = { t: 0, all: 0, phase: 'dark', off: 0, info, done }; this.scrollTarget = null; this.follow = false; this.velocity = 0;
+    return true;
+  }
+  stepCine(dt) {
+    const c = this.cine, n = this.floorOrder.length; if (!c) return; c.t += dt; c.all += dt;
+    if (c.phase === 'dark') {
+      const gap = clamp(1.6 / (n + 2), 0.14, 0.3), want = Math.min(n + 2, Math.floor((c.t - 0.25) / gap) + 1);
+      while (c.off < want) this.powerOff(c.off++);
+      if (c.off === n + 2 && c.t > 0.25 + gap * (n + 2) + 0.3) { c.phase = 'fold'; c.t = 0; SFX.play('collapse'); }
+    } else if (c.phase === 'fold') {
+      let y = GH;
+      this.floorOrder.forEach((f, i) => {
+        const u = clamp((c.t - i * 0.075) / 0.24, 0, 1), was = f.fold ?? 1; f.fold = Math.max(0.02, 1 - u * u); f.y = f.ty = y; y += H * f.fold;
+        if (was > 0.02 && f.fold <= 0.02) { this.shake = Math.max(this.shake, 0.22); for (const s of [-1, 1]) this.burst(s * (W / 2 + 0.2), f.y + 0.2, 1.6, 9, '#8f86b8', 5, 2); }
+      });
+      this.roofY = this.roofTarget = y;
+      if (c.t > n * 0.075 + 0.3) this.reborn();
+    } else {
+      this.U.uDark.value = c.t < 0.3 ? 0 : c.t < 0.5 ? GH - SLAB : 999;
+      if (c.t > 2.5) this.endCine();
+    }
+  }
+  powerOff(i) {
+    const n = this.floorOrder.length, f = i > 0 && i <= n ? this.floorOrder[n - i] : null, y = i === 0 ? this.roofY - SLAB : f ? f.y - SLAB : -1;
+    this.U.uDark.value = y;
+    if (f) { f.dark = true; f.press = 0; }
+    const at = Math.max(0.6, y + H * 0.8);
+    for (const s of [-1, 1]) this.burst(s * 2.9, at, 1.5, 6, '#ffe6b0', 5);
+    this.light(0, at, 2.4, 6, '#fff0d0', 2.6, 0.16); this.shake = Math.max(this.shake, 0.1);
+    if (i === 0) this.dome = 0;
+    this.scrollTarget = clamp(v2(y, 0) - V_MIN - this.visibleUnits() * 0.5, 0, this.maxScroll());
+    SFX.play('power_off');
+  }
+  reborn() {
+    const c = this.cine; c.phase = 'rise'; c.t = 0;
+    for (const [id, f] of this.floors) this.dropFloor(id, f);
+    this.floorOrder = []; this.roofY = this.roofTarget = GH; this.roofLift = 0; this.parts.length = 0;
+    this.U.uDark.value = 0; this.flash = 1.1; this.shake = 0.35; this.applyDistrict(false); this.palRush = 1;
+    this.scrollTarget = null; this.follow = true; this.syncFloors(); this.setSentry(this.engine.getSentryLook());
+    SFX.play('rise');
+  }
+  endCine() { const c = this.cine; this.cine = null; this.U.uDark.value = 999; this.palRush = 0; if (c && c.done) c.done(); }
+  skipReboot() {
+    if (!this.cine) return; if (this.cine.phase !== 'rise') this.reborn();
+    for (const f of this.floorOrder) { f.landed = true; f.drop = 0; f.y = f.ty; }
+    this.roofY = this.roofTarget; this.roofLift = 0; this.dome = 1; this.pal = this.palTarget.map(c => c.clone()); this.endCine();
   }
 
   // ==== Frame ================================================================
   render(dt) {
     dt = Math.min(dt, 0.1); this.t += dt; const t = this.t, en = this.engine;
-    if (this.palKey !== en.district) this.applyDistrict(false);
-    if (this.floors.size !== MACHINES.filter(m => (en.machines[m.id] || 0) > 0).length) this.syncFloors();
+    const ghost = this.ghost = this.cine && this.cine.phase !== 'rise';   // showing a tower the engine no longer has
+    if (!ghost && this.palKey !== en.district) this.applyDistrict(false);
+    if (!ghost && this.floors.size !== MACHINES.filter(m => (en.machines[m.id] || 0) > 0).length) this.syncFloors();
     this.consumeFx();
+    this.stepCine(dt);
     this.stepCamera(dt);
     this.stepFloors(dt);
     this.stepRoof(dt);
@@ -396,7 +498,8 @@ export class TowerRenderer {
 
   stepFloors(dt) {
     const t = this.t, en = this.engine;
-    this.beltT += dt * 0.95 * en.getBeltSpeedMult() * (1 + (en.combo - 1) * 0.5) * (en.frenzyTimer > 0 ? 1.6 : 1);
+    const cine = this.cine, ghost = cine && cine.phase !== 'rise', fold = ghost && cine.phase === 'fold';
+    this.beltT += dt * 0.95 * (ghost ? 1 - cine.off / (this.floorOrder.length + 2) : 1) * en.getBeltSpeedMult() * (1 + (en.combo - 1) * 0.5) * (en.frenzyTimer > 0 ? 1.6 : 1);
     this.workers.begin();
     let landing = null;
     this.floorOrder.forEach((f, slot) => {
@@ -413,11 +516,11 @@ export class TowerRenderer {
       }
       f.press = Math.max(0, f.press - dt * 4);
       const bump = Math.sin(f.press * Math.PI) * 0.06;
-      f.g.position.y = f.y + f.drop; f.g.scale.set(1, 1 + bump, 1);
-      const units = this.unitCount(f.id);
+      f.g.position.y = f.y + f.drop; f.g.scale.set(1, fold ? f.fold : 1 + bump, 1);
+      const units = ghost ? f.units : this.unitCount(f.id);
       if (units > f.units) { for (let u = f.units; u < units; u++) { f.pop[u] = 0; this.burst(SLOTS[u], f.y + 0.9, 1, 14, f.machine.color, 5); } f.units = units; }
       const speed = 1 + (en.combo - 1) * 0.6 + (en.frenzyTimer > 0 ? 0.6 : 0);
-      f.clock = (f.clock || slot * 1.3) + dt * speed;
+      f.clock = (f.clock || slot * 1.3) + (f.dark ? 0 : dt * speed);
       for (let i = 0; i < units; i++) {
         f.pop[i] = Math.min(1, f.pop[i] + dt * 2.6);
         const s = f.pop[i] < 1 ? ease(f.pop[i]) * (1 + Math.sin(f.pop[i] * 3.14) * 0.25) : 1;
@@ -435,18 +538,18 @@ export class TowerRenderer {
       f.items.count = n; f.items.instanceMatrix.needsUpdate = true;
       // Shift workers patrol the front of the floor
       const w = Math.min(3, 1 + Math.floor(units / 2));
-      for (let i = 0; i < w && f.landed; i++) {
+      for (let i = 0; i < w && f.landed && !f.dark; i++) {
         const per = 9 + i * 3.7 + slot, u = ((t + i * 5 + slot * 2.3) % per) / per, tri = u < 0.5 ? u * 2 : 2 - u * 2, pause = Math.sin(t * 0.8 + i + slot) > 0.55;
         const x = -3.6 + tri * 7.2;
         this.workers.add(x, f.y + (pause ? 0 : Math.abs(Math.sin(t * 9 + i)) * 0.07), 1.62, { ry: pause ? 0 : (u < 0.5 ? 1 : -1) * 0.7 });
       }
     });
-    this.workers.add(-1.6 + Math.sin(t * 0.5) * 2.2, 0.14 + Math.abs(Math.sin(t * 8)) * 0.06, 1.5, { ry: Math.cos(t * 0.5) > 0 ? 0.7 : -0.7 });
+    if (!fold) this.workers.add(-1.6 + Math.sin(t * 0.5) * 2.2, 0.14 + Math.abs(Math.sin(t * 8)) * 0.06, 1.5, { ry: Math.cos(t * 0.5) > 0 ? 0.7 : -0.7 });
     this.workers.end();
 
     const target = this.roofTarget + (landing ? 0.02 : 0);
     const lift = landing ? 7 + 0.0 : 0;
-    this.roofY = lerp(this.roofY, target, 1 - Math.exp(-dt * (this.roofY > target ? 3 : 9)));
+    if (!fold) this.roofY = lerp(this.roofY, target, 1 - Math.exp(-dt * (this.roofY > target ? 3 : 9)));
     this.roofLift = landing ? landing.drop : lerp(this.roofLift || 0, 0, 1);
     this.roof.position.y = this.roofY + (landing ? this.roofLift : 0);
     this.cables.visible = !!landing; if (landing) this.cables.position.y = this.roof.position.y;
@@ -459,11 +562,11 @@ export class TowerRenderer {
       const y = top - ((i * gap + this.beltT * 1.25) % (count * gap));
       this.cars.add(LIFT_X, y, 0);
       const from = order.filter(f => f.y > y - 0.6);
-      if (from.length) { const f = from[(i * 5) % from.length]; (need.get(f.id) || need.set(f.id, []).get(f.id)).push([LIFT_X, y + 0.08, 0]); }
+      if (from.length && !fold) { const f = from[(i * 5) % from.length]; (need.get(f.id) || need.set(f.id, []).get(f.id)).push([LIFT_X, y + 0.08, 0]); }
     }
     this.cars.end();
     // ...then along the sorting belt to the bays (moving left)
-    if (order.length) for (let i = 0; i < 8; i++) {
+    if (order.length && !fold) for (let i = 0; i < 8; i++) {
       const x = 4.1 - ((i * 1.05 + this.beltT) % 8.4), f = order[(i * 3) % order.length];
       (need.get(f.id) || need.set(f.id, []).get(f.id)).push([x, 0.52, 0.85]);
     }
@@ -493,7 +596,7 @@ export class TowerRenderer {
     for (const id in this.enemies) this.enemies[id].begin();
     this.zaps = [];
     let nearest = null; const live = new Set();
-    for (const e of en.enemies) {
+    if (!this.cine) for (const e of en.enemies) {
       const q = this.enemyXY(e); live.add(e.id); this.enemyPos.set(e.id, q);
       const s = e.type === 'boss' ? 1.15 : e.type === 'tank' ? 1.25 : 1.1;
       this.enemies[e.type].add(q.x, q.y, 0.7, { s, rz: Math.sin(t * 2 + e.phase) * 0.08 - Math.sin(e.lane) * 0.12, color: '#ffffff', gain: e.hit > 0 ? 5 : 1 });
@@ -503,24 +606,34 @@ export class TowerRenderer {
     for (const id in this.enemies) this.enemies[id].end();
     for (const id of this.enemyPos.keys()) if (!live.has(id)) this.enemyPos.delete(id);
 
-    if (nearest) { const p = this.enemyPos.get(nearest.id); this.aimTarget = Math.atan2(-p.x, p.y - this.roofY - 1.12); }
+    if ((this.lookIn = (this.lookIn || 0) - dt) <= 0) { this.lookIn = 0.25; if (!this.ghost) this.setSentry(en.getSentryLook()); }
+    const tiers = this.look.tiers, down = en.lockdown > 0 || this.ghost;
+    this.lock = nearest && !down && tiers.optics ? this.enemyPos.get(nearest.id) : null;
+    if (nearest) { const p = this.enemyPos.get(nearest.id); this.aimTarget = Math.atan2(-p.x, p.y - this.roofY - TURRET_Y); }
     else this.aimTarget = Math.sin(t * 0.6) * 0.5;
     this.aim = lerp(this.aim, this.aimTarget, 1 - Math.exp(-dt * 8));
-    this.recoil = Math.max(0, this.recoil - dt * 9);
-    const down = en.lockdown > 0;
-    this.turret.rotation.z = down ? lerp(this.turret.rotation.z, 2.2, 0.1) : this.aim;
-    this.turret.position.set(Math.sin(this.aim) * this.recoil * 0.14, 1.12 - Math.cos(this.aim) * this.recoil * 0.14, 0.35);
+    this.recoil = Math.max(0, this.recoil - dt * 9); this.pop = Math.min(1, this.pop + dt * 2.4);
+    const kick = this.recoil * (0.12 + tiers.calibre * 0.025), swell = 1 + Math.sin(this.pop * Math.PI) * 0.3 * (1 - this.pop);
+    this.turret.rotation.z = down ? lerp(this.turret.rotation.z, 2.2, 1 - Math.exp(-dt * 6)) : this.aim;
+    this.turret.position.set(Math.sin(this.aim) * kick, TURRET_Y - Math.cos(this.aim) * kick, 0.35); this.turret.scale.setScalar(swell);
+    if (this.halo.visible) { this.halo.position.set(0, TURRET_Y + 0.1 + Math.sin(t * 1.3) * 0.12, 0.35); this.halo.rotation.set(0.32, t * (down ? 0.2 : 0.9), Math.sin(t * 0.7) * 0.12); }
+    if (en.lockdown > REBUILD && !this.cine && Math.random() < dt * 14) this.parts.push({ x: (Math.random() - 0.5) * 1.2, y: this.roof.position.y + 1, z: 1, vx: (Math.random() - 0.5) * 0.6, vy: 1.6 + Math.random(), g: -0.5, life: 1.1, age: 0, s: 0.24, c: '#4a4462' });
 
-    const su = this.shield.material.uniforms, frac = clamp(en.shield / Math.max(1, en.getShieldMax()), 0, 1);
-    this.shield.position.y = this.roof.position.y;
-    this.shield.visible = !down || Math.sin(t * 20) > 0;
-    su.uT.value = t; su.uOn.value = down ? 0.35 : 0.55 + frac * 0.5;
-    if (frac < 0.5) su.uC.value.set('#ff3b5c').lerp(tmpC.set('#ffb03a'), frac * 2); else su.uC.value.set('#ffb03a').lerp(tmpC.set('#4fe6c4'), clamp(frac * 3 - 1.5, 0, 1));
+    // The dome: gone in a breach, then built back up from the parapet
+    const su = this.shield.material.uniforms, frac = clamp(en.shield / Math.max(1, en.getShieldMax()), 0, 1), was = this.dome;
+    if (this.ghost ? this.cine.off > 0 : this.cine ? this.cine.t < 1.2 : en.lockdown > REBUILD) this.dome = 0;
+    else this.dome = Math.min(1, this.dome + dt / REBUILD);
+    if (was < 1 && this.dome === 1) { this.light(0, this.roofY + 1.5, 2.4, 11, '#5de0c8', 2.6, 0.5); SFX.play('shield_up'); }
+    this.shield.position.y = this.roof.position.y; this.shield.scale.y = DOME.y * ease(this.dome) + 0.01;
+    this.shield.visible = this.dome > 0 && (this.dome === 1 || Math.sin(t * 34) > -0.4);
+    su.uT.value = t; su.uOn.value = (0.55 + frac * 0.5) * (this.dome < 1 ? 0.8 : 1);
+    if (this.dome < 1) su.uC.value.set('#4fe6c4');
+    else if (frac < 0.5) su.uC.value.set('#ff3b5c').lerp(tmpC.set('#ffb03a'), frac * 2); else su.uC.value.set('#ffb03a').lerp(tmpC.set('#4fe6c4'), clamp(frac * 3 - 1.5, 0, 1));
     this.hitGlow = lerp(this.hitGlow, this.zaps.length ? 1 : 0, 1 - Math.exp(-dt * 10)); su.uHit.value = this.hitGlow;
     if (this.zaps.length) su.uHitDir.value.set(this.zaps[0].x / DOME.x, (this.zaps[0].y - this.roofY) / DOME.y, 0.3).normalize();
 
     this.courier.begin(); this.courierAt = null;
-    if (en.goldenDrone) {
+    if (en.goldenDrone && !this.cine) {
       const g = en.goldenDrone, half = this.aw / K / 2 - 1.2, span = clamp(half, 4, 9);
       const back = g.age > 14 ? 1 : 0, x = lerp(-span - 2.5, span + 2.5, clamp(g.x, 0, 1));
       const viewTop = this.camV + (this.ah / 2 - (this.insetNow.top / this.px)) / K, vy = viewTop - 3.2 + Math.sin(t * 1.4) * 0.8;
@@ -568,15 +681,21 @@ export class TowerRenderer {
       const p = this.parts[i]; p.age += dt;
       if (p.age > p.life) { this.parts.splice(i, 1); continue; }
       p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
-      const k = 1 - p.age / p.life; this.bits.add(p.x, p.y, p.z, { s: p.s * (0.4 + k * 0.6), color: p.c, gain: 0.5 + k * 1.6 });
+      const k = 1 - p.age / p.life, s = p.s * (0.4 + k * 0.6);
+      if (p.thin) this.bits.add(p.x, p.y, p.z, { sx: s, sy: s * p.thin, sz: 0.05, rz: p.rz + p.age * p.spin, color: p.c, gain: 0.7 + k });
+      else this.bits.add(p.x, p.y, p.z, { s, color: p.c, gain: 0.5 + k * 1.6 });
     }
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const s = this.shots[i]; s.age += dt; const u = s.age / s.life;
       if (u >= 1) { this.shots.splice(i, 1); continue; }
       if (s.boom) { this.glow.add(s.x, s.y, 1, { s: s.r * (0.5 + u * 0.8), color: '#ff9a4a', gain: (1 - u) * 1.8 }); continue; }
-      const x = lerp(s.x, s.tx, u), y = lerp(s.y, s.ty, u), a = Math.atan2(s.ty - s.y, s.tx - s.x), len = s.crit ? 1.5 : 1;
-      this.bits.add(x, y, 0.9, { sx: len, sy: s.crit ? 0.16 : 0.1, sz: 0.1, rz: a, color: s.crit ? '#ff6fa8' : '#b0fff0', gain: 2.6 });
-      this.glow.add(s.x, s.y, 1.2, { s: 0.9 * (1 - u) + 0.1, color: s.crit ? '#ff5a9a' : '#7ff5e0', gain: 1.1 });
+      this.drawShot(s, u);
+    }
+    // Targeting laser, and at the top tier a reticle that closes on the raider
+    if (this.lock) {
+      const q = this.lock, y0 = this.roofY + TURRET_Y, d = Math.hypot(q.x, q.y - y0), n = Math.min(26, Math.floor(d / 0.34));
+      for (let i = 4; i < n; i++) { const u = (i + (t * 3) % 1) / n; this.bits.add(q.x * u, lerp(y0, q.y, u), 0.8, { s: 0.055, color: '#ff3b5c', gain: 1.6 }); }
+      if (this.look.tiers.optics > 1) for (let i = 0; i < 4; i++) { const sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, r = 0.62 + Math.sin(t * 9) * 0.06; this.bits.add(q.x + sx * r, q.y + sy * r, 1.1, { sx: 0.2, sy: 0.056, sz: 0.05, color: '#ff5a6a', gain: 2.2 }); this.bits.add(q.x + sx * (r + 0.09), q.y + sy * (r - 0.05) + 0.1, 1.1, { sx: 0.056, sy: 0.2, sz: 0.05, color: '#ff5a6a', gain: 2.2 }); }
     }
     for (const q of this.zaps || []) {
       const dx = -q.x * 0.16, dy = (this.roofY - q.y) * 0.16;
@@ -584,7 +703,8 @@ export class TowerRenderer {
       this.glow.add(q.x + dx, q.y + dy - 0.2, 1, { s: 0.8, color: '#ff3b5c', gain: 0.8 });
     }
     // Lamp halos and signage bloom
-    for (const f of this.floorOrder) for (const x of [-2.9, 0, 2.9]) this.glow.add(x, f.g.position.y + H - SLAB - 0.34, 1.0, { sx: 1.5, sy: 0.8, color: ROOM[f.id][2], gain: 0.16 });
+    const alarm = this.alarm > 0.5;
+    for (const f of this.floorOrder) if (!f.dark) for (const x of [-2.9, 0, 2.9]) this.glow.add(x, f.g.position.y + H - SLAB - 0.34, 1.0, { sx: 1.5, sy: 0.8, color: alarm ? '#ff2a3c' : ROOM[f.id][2], gain: alarm ? 0.3 : 0.16 });
     if (en.goldenDrone && this.courierAt) this.glow.add(this.courierAt[0], this.courierAt[1], 2, { s: 1.7, color: '#ffc040', gain: 0.55 });
     for (const s of this.truckState) if (s.phase !== 'load') this.glow.add(s.x + 1.9, 0.4, s.z, { sx: 1.3, sy: 0.4, color: '#ffe6a0', gain: 0.5 });
     // Boiler: roof vents steam as pressure climbs, and roar on a vent
@@ -600,7 +720,7 @@ export class TowerRenderer {
   }
 
   updateUniforms(dt) {
-    const U = this.U, en = this.engine, t = this.t, k = 1 - Math.exp(-dt * 1.6);
+    const U = this.U, en = this.engine, t = this.t, k = 1 - Math.exp(-dt * (this.palRush ? 5 : 1.6));
     this.pal.forEach((c, i) => c.lerp(this.palTarget[i], k));
     const s = this.sky.u; s.uTopC.value.copy(this.pal[0]); s.uMidC.value.copy(this.pal[1]); s.uHorC.value.copy(this.pal[2]); s.uDeep.value.copy(this.pal[3]); s.uMoonC.value.copy(this.pal[4]);
     U.uSkyLight.value.copy(this.pal[5]); U.uStreetGlow.value.copy(this.pal[6]);
@@ -609,12 +729,18 @@ export class TowerRenderer {
     this.bolt = Math.max(0, (this.bolt || 0) - dt * 2.6); s.uFlash.value = this.bolt > 0 && Math.sin(this.bolt * 23) > -0.2 ? this.bolt * 0.35 : 0; s.uT.value = t;
     U.uT.value = t; U.uBelt.value = this.beltT; U.uTop.value = this.roof.position.y - SLAB - 0.02;
     this.surge = lerp(this.surge, en.frenzyTimer > 0 ? 1 : en.leverHeld ? 0.45 : 0, 1 - Math.exp(-dt * 6)); U.uSurge.value = this.surge;
-    U.uRoom.value[0].set(1.0, 0.56, 0.26, 0.95);
+    // Lockdown: the mains cut out, red emergency lights sweep up the tower, then
+    // the power comes back floor by floor
+    const down = en.lockdown > 0 && !this.cine, since = LOCKDOWN - en.lockdown; this.alarm = down && since > 0.45 && en.lockdown > 0.9 ? 1 : 0;
+    U.uRoom.value[0].set(1.0, 0.56, 0.26, U.uDark.value < 0.5 ? 0 : 0.95);
     for (let i = 1; i < 10; i++) {
       const f = this.floorOrder[i - 1], r = U.uRoom.value[i];
       if (!f) { r.w = 0; continue; }
       const age = t - f.born, on = !f.landed ? 0.35 : age < 1.8 && this.t > 2.5 ? (Math.sin(age * 40) > 0 ? 1 : 0.3) : 1;
-      tmpC.set(ROOM[f.id][2]); r.set(tmpC.r, tmpC.g, tmpC.b, on * (1 + this.surge * 0.35 + f.press * 0.25) * (en.lockdown > 0 ? 0.55 : 1));
+      tmpC.set(ROOM[f.id][2]); r.set(tmpC.r, tmpC.g, tmpC.b, on * (1 + this.surge * 0.35 + f.press * 0.25));
+      if (f.dark) r.w = 0;
+      else if (down && since <= 0.45) r.w *= Math.sin(t * 90 + i * 2) > 0.2 ? 1 : 0.12;
+      else if (down && en.lockdown > 0.9 - i * 0.09) r.set(1, 0.1, 0.09, 0.35 + 0.75 * Math.max(0, Math.sin(t * 6 - i * 0.7)));
     }
     for (let i = 0; i < 6; i++) {
       const L = this.lights[i];
@@ -625,7 +751,7 @@ export class TowerRenderer {
     this.rain.material.uniforms.uT.value = t;
     this.hurt = Math.max(0, this.hurt - dt * 1.3); this.flash = Math.max(0, this.flash - dt * 1.8);
     const c = this.comp.uniforms; c.uT.value = t; c.uSurge.value = this.surge; c.uFlash.value = this.flash;
-    c.uHurt.value = Math.max(this.hurt, en.lockdown > 0 ? 0.35 + 0.25 * Math.sin(t * 7) : 0);
+    c.uHurt.value = Math.max(this.hurt, down ? Math.min(1, en.lockdown) * (0.3 + 0.2 * Math.sin(t * 6)) : 0);
   }
 
   draw() {
@@ -667,7 +793,9 @@ export class TowerRenderer {
   }
   drawOverlay(dt) {
     const o = this.octx, en = this.engine; o.clearRect(0, 0, this.aw, this.ah);
+    const c = this.cine, ghost = c && c.phase !== 'rise';
     for (const f of this.floorOrder) {
+      if (ghost) continue;
       const l = this.project(-W / 2 + 0.05, f.g.position.y, D / 2 + 0.1), r = this.project(W / 2 - 0.05, 0, 0);
       const x0 = Math.round(l.x), x1 = Math.round(r.x), y = Math.round(l.y) + 1;
       if (y < -10 || y > this.ah + 10) continue;
@@ -680,10 +808,13 @@ export class TowerRenderer {
         for (let i = 0; i < cells; i++) { o.fillStyle = i < on ? f.machine.color : '#15162c'; o.fillRect(a + i * 4, y + 1, 3, 3); }
       }
     }
+    if (c) this.drawCine(o, c);
     // Roof plate: where you are, and how far the raid has come
+    if (!c) {
     const rl = this.project(-W / 2 + 0.05, this.roof.position.y, D / 2 + 0.2), rr = this.project(W / 2 - 0.05, 0, 0), wv = 'WAVE ' + en.wave;
     this.text(en.getDistrict().name.toUpperCase(), rl.x + 1, Math.round(rl.y) + 1, '#ffb45a', 1, null);
     this.text(wv, rr.x - textWidth(wv) - 1, Math.round(rl.y) + 1, '#ff8aa8', 1, null);
+    }
     for (const e of en.enemies) {
       const p = this.enemyPos.get(e.id); if (!p || (e.hp >= e.max && e.type !== 'boss')) continue;
       const q = this.project(p.x, p.y + (e.type === 'boss' ? 1.2 : e.type === 'tank' ? 0.75 : 0.5), 0.7), w = e.type === 'boss' ? 46 : 13, x = Math.round(q.x - w / 2), y = Math.round(q.y);
@@ -699,39 +830,65 @@ export class TowerRenderer {
     for (let i = this.floats.length - 1; i >= 0; i--) {
       const f = this.floats[i]; f.age += dt; const life = f.scale > 1 ? 1.5 : 1.0;
       if (f.age > life) { this.floats.splice(i, 1); continue; }
-      if (f.age > life * 0.8 && Math.floor(f.age * 30) % 2) continue;
+      if (c || (f.age > life * 0.8 && Math.floor(f.age * 30) % 2)) continue;
       const q = this.project(f.x, f.y, f.z), w = textWidth(f.text) * f.scale;
       this.text(f.text, clamp(q.x - w / 2, 2, this.aw - w - 2), q.y - ease(Math.min(1, f.age / 0.8)) * 16, f.color, f.scale);
     }
   }
 
-  // Shop icons: the real machines, photographed through the same pixel pipeline
-  machineThumbs() {
-    const N = 42, px = new Uint8Array(N * N * 4), out = {}, U = this.U, c = this.comp.uniforms;
+  drawCine(o, c) {
+    const mid = this.aw / 2 + this.offX, line = (s, y, col, k) => this.text(s, Math.round(mid - textWidth(s) * k / 2), Math.round(y), col, k);
+    const fit = (s, want) => clamp(Math.floor((this.aw - 12) / textWidth(s)), 1, want), top = this.ah * 0.17;
+    if (c.phase === 'rise') {
+      if (c.t < 0.35) return;
+      const name = c.info.name.toUpperCase(), k = fit(name, 3), n = Math.min(name.length, Math.floor((c.t - 0.35) * 26)), x = Math.round(mid - textWidth(name) * k / 2);
+      this.text(name.slice(0, n), x, Math.round(top), '#ffd24a', k);
+      if (c.t > 0.95) line(c.info.gain, top + k * 7 + 6, '#c9a4ff', fit(c.info.gain, 2));
+    } else {
+      const s = 'POWERING DOWN', k = fit(s, 2); if (c.all > 0.75) line(s.slice(0, Math.min(s.length, Math.floor((c.all - 0.75) * 24))), top, '#ff8aa8', k);
+    }
+    if (Math.sin(this.t * 6) > -0.4) line('TAP TO SKIP', this.ah - 16, '#8f88b8', 1);
+  }
+
+  // Shop pictures: the real models, photographed through the same pixel pipeline.
+  // `list` is [[id, group], ...]; every group stands on y = 0.
+  photograph(list, N, mid) {
+    const px = new Uint8Array(N * N * 4), out = {}, U = this.U, c = this.comp.uniforms;
     const rt = new THREE.WebGLRenderTarget(N, N, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     rt.depthTexture = new THREE.DepthTexture(N, N, THREE.UnsignedIntType);
     const flat = new THREE.WebGLRenderTarget(N, N, { depthBuffer: false }), black = new THREE.DataTexture(new Uint8Array(4), 1, 1); black.needsUpdate = true;
-    const scene = new THREE.Scene(), half = N / K / 2, cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 101);
-    const vy = v2(GH + 0.96, 0);
+    const scene = new THREE.Scene(), half = N / K / 2, cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 101), vy = v2(GH + mid, 0);
     cam.position.set(0, vy * CP + 50 * SP, -vy * SP + 50 * CP); cam.rotation.set(-PITCH, 0, 0);
-    const keep = [U.uTop.value, U.uRoom.value[1].clone()]; U.uTop.value = 99; U.uRoom.value[1].set(1, 0.92, 0.84, 1.05); U.uBelt.value = 0;
+    const keep = [U.uTop.value, U.uRoom.value[1].clone(), U.uDark.value]; U.uTop.value = 99; U.uDark.value = 999; U.uRoom.value[1].set(1, 0.92, 0.84, 1.05); U.uBelt.value = 0;
     Object.assign(c.uRes.value, { x: N, y: N }); c.uS.value = rt.texture; c.uZ.value = rt.depthTexture; c.uB1.value = c.uB2.value = black; c.uCut.value = 1; c.uFlash.value = c.uHurt.value = c.uSurge.value = 0;
-    for (const m of MACHINES) {
-      const mod = MACHINE_MODELS[m.id], g = new THREE.Group(), p = mod.pose(0.4, 0);
-      const a = new THREE.Mesh(kitGeo(k => mod.stat(k, m.color)), this.mat), b = new THREE.Mesh(kitGeo(k => mod.move(k, m.color)), this.mat);
-      b.position.set(p.x || 0, p.y || 0, p.z || 0); b.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0);
-      g.add(a, b); g.position.y = GH; scene.add(g);
+    for (const [id, g] of list) {
+      g.position.y = GH; scene.add(g);
       this.gl.setRenderTarget(rt); this.gl.setClearColor(0, 1); this.gl.clear(); this.gl.render(scene, cam);
       this.pass(this.comp, flat);
       this.gl.readRenderTargetPixels(flat, 0, 0, N, N, px);
       const cv = document.createElement('canvas'); cv.width = cv.height = N; const x = cv.getContext('2d'), im = x.createImageData(N, N);
       for (let j = 0; j < N; j++) im.data.set(px.subarray((N - 1 - j) * N * 4, (N - j) * N * 4), j * N * 4);
-      x.putImageData(im, 0, 0); out[m.id] = cv.toDataURL();
-      scene.remove(g); a.geometry.dispose(); b.geometry.dispose();
+      x.putImageData(im, 0, 0); out[id] = cv.toDataURL();
+      scene.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); });
     }
-    U.uTop.value = keep[0]; U.uRoom.value[1].copy(keep[1]); c.uCut.value = 0;
+    U.uTop.value = keep[0]; U.uRoom.value[1].copy(keep[1]); U.uDark.value = keep[2]; c.uCut.value = 0;
     rt.depthTexture.dispose(); rt.dispose(); flat.dispose(); black.dispose(); this.resize();
     return out;
+  }
+  machineThumbs() {
+    return this.photograph(MACHINES.map(m => {
+      const mod = MACHINE_MODELS[m.id], g = new THREE.Group(), p = mod.pose(0.4, 0);
+      const a = new THREE.Mesh(kitGeo(k => mod.stat(k, m.color)), this.mat), b = new THREE.Mesh(kitGeo(k => mod.move(k, m.color)), this.mat);
+      b.position.set(p.x || 0, p.y || 0, p.z || 0); b.rotation.set(p.rx || 0, p.ry || 0, p.rz || 0); g.add(a, b);
+      return [m.id, g];
+    }), 42, 0.96);
+  }
+  sentryPhoto(look) {
+    const g = new THREE.Group(), t = look.tiers, head = new THREE.Mesh(kitGeo(buildTurretHead, t), this.mat);
+    head.position.set(0, TURRET_Y, 0.35); head.rotation.z = -0.35;
+    g.add(new THREE.Mesh(kitGeo(buildTurretBase, { ...t, pylons: 0 }), this.mat), head);
+    if (t.halo) { const h = new THREE.Mesh(kitGeo(buildHalo), this.mat); h.position.set(0, TURRET_Y + 0.1, 0.35); h.rotation.set(0.32, 0.4, 0.1); g.add(h); }
+    return this.photograph([['s', g]], 72, 1.35).s;
   }
 
   dispose() { window.removeEventListener('resize', this.onResize); this.gl.dispose(); }

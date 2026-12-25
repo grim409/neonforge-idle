@@ -70,10 +70,10 @@ export class GameUI {
         <button id="b-menu" class="btn square" aria-label="Menu">${ic('menu')}</button>
       </div>
       <div class="hud-raid">
-        <div class="gauge wave"><i class="fill" id="h-wave-f"></i><span>${ic('skull')}<b id="h-wave">WAVE 1</b></span></div>
+        <button id="b-wave" class="g-tap" aria-label="Raid wave"><i class="gauge wave"><i class="fill" id="h-wave-f"></i><span>${ic('skull')}<b id="h-wave">WAVE 1</b><em id="h-push">PUSH</em></span></i></button>
         <div class="gauge shield"><i class="fill" id="h-sh-f"></i><span>${ic('shield')}<b id="h-sh">0</b></span></div>
       </div>
-      <button id="job" class="job"><i class="fill" id="j-f"></i><span class="j-t">${ic('star')}<b id="j-d"></b></span><span class="j-r" id="j-r"></span></button>
+      <div id="jobs"><div class="j-in">${[0, 1, 2].map(i => `<button class="job" data-job="${i}"><i class="fill"></i><span class="j-t">${ic('star')}<b></b></span><span class="j-r"></span><i class="pips"><u></u><u></u><u></u></i></button>`).join('')}</div></div>
       <div id="frenzy" class="frenzy" hidden></div>
     </header>
     <div id="toasts" aria-live="polite"></div>
@@ -92,6 +92,7 @@ export class GameUI {
     <nav id="tabs">${TABS.map(t => `<button data-tab="${t.id}">${ic(t.id, 'x2')}<span>${t.name}</span><u></u></button>`).join('')}</nav>
     <div id="modal" hidden><div class="m-card"></div></div>`;
     this.buildFactory(); this.buildSentry(); this.buildTech(); this.buildLab(); this.buildReboot();
+    this.jobs = $$('.job').map(n => ({ n, d: $('b', n), f: $('.fill', n), r: $('.j-r', n), p: $$('u', n) }));
     this.leverC = $('#lever-c'); this.lx = this.leverC.getContext('2d');
   }
 
@@ -109,7 +110,7 @@ export class GameUI {
     $('#decks').append(d);
   }
   buildSentry() {
-    const d = el(`<div class="deck" data-deck="sentry"><div class="subtabs">${[['attack', 'ATTACK', 'bullet'], ['defense', 'DEFENSE', 'shield'], ['utility', 'UTILITY', 'crate']].map(([k, n, i]) => `<button data-st="${k}">${ic(i)}${n}</button>`).join('')}</div><div class="stats"></div></div>`);
+    const d = el(`<div class="deck" data-deck="sentry"><section class="s-card"><i id="s-pic"></i><div><h3 id="s-mk"></h3><p id="s-next"></p><div class="mile"><i class="fill" id="s-f"></i><span id="s-hint"></span></div></div></section><div class="subtabs">${[['attack', 'ATTACK', 'bullet'], ['defense', 'DEFENSE', 'shield'], ['utility', 'UTILITY', 'crate']].map(([k, n, i]) => `<button data-st="${k}">${ic(i)}${n}</button>`).join('')}</div><div class="stats"></div></div>`);
     const g = $('.stats', d);
     this.stats = CORE_STATS.map(s => {
       const n = el(`<button class="stat ${s.tab}" data-stat="${s.id}"><i class="fill"></i><span class="s-i">${ic(s.icon, 'x2')}</span><span class="s-n">${s.name}<em></em></span><strong></strong><span class="s-c"></span></button>`);
@@ -175,7 +176,8 @@ export class GameUI {
     const box = s => $(s).getBoundingClientRect(), top = box('#hud').bottom;
     document.documentElement.style.setProperty('--console', $('#console').offsetHeight + 'px');
     const talk = this.engine.tutorialStep < 4 && !this.tab && !this.docked ? $('#nova').offsetHeight : 0;
-    if (this.docked) this.world.setInsets({ top, bottom: innerHeight - box('#console').top, left: 0, right: innerWidth - box('#sheet').left });
+    if (document.body.classList.contains('cine')) this.world.setInsets({ top: 0, bottom: 0, left: 0, right: this.docked ? innerWidth - box('#sheet').left : 0 });
+    else if (this.docked) this.world.setInsets({ top, bottom: innerHeight - box('#console').top, left: 0, right: innerWidth - box('#sheet').left });
     else this.world.setInsets({ top, bottom: innerHeight - (this.tab ? innerHeight - $('#tabs').offsetHeight - $('#sheet').offsetHeight : innerHeight - $('#tabs').offsetHeight - $('#console').offsetHeight - talk), left: 0, right: 0 });
   }
   sizeLever() {
@@ -214,11 +216,16 @@ export class GameUI {
     let rs; const relayout = () => { clearTimeout(rs); rs = setTimeout(() => this.layout(), 60); };
     addEventListener('resize', relayout); addEventListener('orientationchange', relayout);
     document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
+    // Any tap skips the reboot sequence, and does nothing else
+    const skip = e => { if (!document.body.classList.contains('cine')) return; e.preventDefault(); e.stopPropagation(); if (e.type === 'click' || e.type === 'keydown') this.world.skipReboot(); };
+    for (const t of ['pointerdown', 'pointerup', 'click', 'keydown']) document.addEventListener(t, skip, true);
     document.addEventListener('gesturestart', e => e.preventDefault());
     $('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { SFX.play('tap'); this.open(b.dataset.tab); } });
     $('#b-close').addEventListener('click', () => this.open(null));
     $('#b-menu').addEventListener('click', () => this.showMenu());
-    $('#job').addEventListener('click', () => this.claimJob());
+    $('#jobs').addEventListener('click', e => { const b = e.target.closest('.job'); if (b) this.tapJob(+b.dataset.job); });
+    document.addEventListener('pointerdown', e => { if (this.jobsOpen && !e.target.closest('#jobs')) this.showJobs(false); });
+    $('#b-wave').addEventListener('click', () => this.tapWave());
     $('#n-skip').addEventListener('click', () => { this.engine.completeTutorial(); this.refresh(true); });
     $('#radio').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (b) { this.engine.resolveRadioChoice(b.dataset.r); this.buzz(12); this.refresh(true); } });
     $('#modes').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; this.mode = isNaN(+b.dataset.m) ? b.dataset.m : +b.dataset.m; SFX.play('tap'); this.refresh(true); });
@@ -291,11 +298,31 @@ export class GameUI {
     this.buzz([14, 30, 26]);
     if (this.world) { this.world.steamBlast(); this.world.float('STEAM +₡' + fmt(bonus), 0, this.world.roofY - 1.4, 2, '#ffd24a', 2); }
   }
-  claimJob() {
-    const e = this.engine, m = e.getCurrentMission();
-    if (m.ready) { if (e.claimMission()) { this.buzz([10, 30, 16]); this.refresh(true); } return; }
-    const d = m.desc; // otherwise, jump to where the job gets done
+  // Jobs: one line while you play, all three when you tap it. Ready ones pay out
+  // on the first tap; the rest take you to where they get done.
+  tapJob(i) {
+    const m = this.engine.getJobs()[i]; if (!m) return;
+    if (m.ready) { if (this.engine.claimJob(i)) { this.buzz([10, 30, 16]); this.refresh(true); } return; }
+    if (!this.jobsOpen && !document.body.classList.contains('wide')) { SFX.play('tap'); this.showJobs(true); return; }
+    this.showJobs(false); SFX.play('tap');
+    const d = m.desc;
     if (/wave|sentry|raider/i.test(d)) this.open('sentry'); else if (/TECH/.test(d)) this.open('tech'); else if (/lab/i.test(d)) this.open('lab'); else if (/reboot/i.test(d)) this.open('reboot'); else if (/steam|drone/i.test(d) && !/Buy/.test(d)) { if (this.world) this.world.focusTop(); } else this.open('factory');
+  }
+  showJobs(on) { this.jobsOpen = on; flag($('#jobs'), 'open', on); this.refresh(); }
+  refreshJobs() {
+    const e = this.engine, box = $('#jobs'), tut = e.tutorialStep < 4; box.hidden = tut; if (tut) return;
+    const all = e.getJobs(), lead = e.getLeadJob().slot;
+    this.jobs.forEach((r, i) => {
+      const m = all[i]; flag(r.n, 'lead', i === lead); flag(r.n, 'ready', m.ready);
+      text(r.d, m.desc); bar(r.f, m.cur / m.target); rich(r.r, m.ready ? `CLAIM ${m.chips}◆` : m.target > 1 ? `${fmt(m.cur)}/${fmt(m.target)}` : `${m.chips}◆`);
+      r.p.forEach((u, k) => flag(u, 'on', all[k].ready));
+    });
+  }
+  tapWave() {
+    const e = this.engine;
+    if (e.lockdown > 0) return;
+    if (!e.hold) { if (this.world) this.world.focusTop(); return; }
+    if (e.pushOn()) { this.buzz(14); SFX.play('milestone'); this.toast(`On to wave ${e.wave + 1}.`, 'info'); this.refresh(true); }
   }
 
   // ==== Refresh ==============================================================
@@ -305,15 +332,13 @@ export class GameUI {
     const mult = e.combo * (e.frenzyTimer > 0 ? e.frenzyMult : 1);
     text($('#h-combo'), mult > 1.01 ? '×' + mult.toFixed(2) : '');
     text($('#h-psi'), fmt(e.shards)); flag($('#p-psi'), 'gone', e.shards <= 0); text($('#h-chips'), fmt(e.chips));
-    text($('#h-wave'), e.lockdown > 0 ? 'LOCKDOWN' : (e.wave % 10 === 0 ? 'BOSS ' : 'WAVE ') + e.wave); bar($('#h-wave-f'), e.lockdown > 0 ? 1 : e.waveKilled / e.waveTotal);
+    const holding = !!e.hold && e.lockdown <= 0; flag($('.gauge.wave'), 'hold', holding);
+    text($('#h-wave'), e.lockdown > 0 ? 'LOCKDOWN' : (holding ? 'HOLDING ' : e.wave % 10 === 0 ? 'BOSS ' : 'WAVE ') + e.wave); bar($('#h-wave-f'), e.lockdown > 0 ? 1 : holding ? e.getHoldProgress() : e.waveKilled / e.waveTotal);
     const max = e.getShieldMax(), sh = clamp(e.shield / max, 0, 1);
     text($('#h-sh'), fmt(Math.max(0, e.shield)) + '/' + fmt(max)); bar($('#h-sh-f'), sh); flag($('.gauge.shield'), 'low', sh < 0.35);
     const fr = $('#frenzy'); fr.hidden = e.frenzyTimer <= 0; if (e.frenzyTimer > 0) rich(fr, `×${e.frenzyMult.toFixed(1)} FRENZY  ${Math.ceil(e.frenzyTimer)}s`);
 
-    const tut = e.tutorialStep < 4, job = $('#job'), m = e.getCurrentMission();
-    job.hidden = tut; flag(job, 'ready', m.ready);
-    text($('#j-d'), m.desc); bar($('#j-f'), m.cur / m.target); rich($('#j-r'), m.ready ? `CLAIM ${m.chips}◆` : m.target > 1 ? `${fmt(m.cur)}/${fmt(m.target)}` : `${m.chips}◆`);
-
+    this.refreshJobs();
     this.refreshQuick();
     for (const t of TABS) { const b = $(`#tabs [data-tab="${t.id}"]`); flag(b, 'locked', !this.unlocked(t.id)); flag(b, 'alert', this.tabAlert(t.id)); }
     this.refreshNova(); this.refreshRadio(); this.drainNews();
@@ -323,8 +348,9 @@ export class GameUI {
   tabAlert(id) {
     const e = this.engine; if (this.tab === id) return false;
     if (id === 'tech') return UPGRADE_TREE.some(u => e.canBuyUpgrade(u.id));
+    if (id === 'sentry') return !!e.hold && e.tutorialStep >= 4 && CORE_STATS.some(s => s.tab !== 'utility' && e.statLvl(s.id) < s.maxLevel && e.getCoreStatCost(s.id) <= e.credits);
     if (id === 'lab') return e.labs.active.length < e.labs.slots && LABS.some(l => e.canStartLab(l.id));
-    if (id === 'reboot') return e.getPendingShards() > 0 && e.getRebootBoost() >= 1.5;
+    if (id === 'reboot') return e.shouldReboot();
     return false;
   }
   refreshQuick() {
@@ -354,7 +380,10 @@ export class GameUI {
     }
   }
   deck_sentry() {
-    const e = this.engine; $$('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === this.statTab));
+    const e = this.engine, k = e.getSentryLook(), n = k.next;
+    if (this.world && this.picSig !== k.sig) { this.picSig = k.sig; $('#s-pic').style.backgroundImage = `url(${this.world.sentryPhoto(k)})`; }
+    text($('#s-mk'), 'SENTRY MK ' + k.mark); text($('#s-next'), n ? `Next: ${n.name}` : 'Fully built. Nothing on this street is safe.'); text($('#s-hint'), n ? n.hint : 'MAX'); bar($('#s-f'), n ? n.near : 1);
+    $$('[data-st]').forEach(b => b.classList.toggle('on', b.dataset.st === this.statTab));
     for (const r of this.stats) {
       r.n.hidden = r.s.tab !== this.statTab; if (r.n.hidden) continue;
       const lv = e.statLvl(r.s.id), maxed = lv >= r.s.maxLevel, q = e.getStatQty(r.s.id, this.mode), cost = maxed ? 0 : e.getCoreStatCost(r.s.id, q);
@@ -420,9 +449,10 @@ export class GameUI {
   drainNews() {
     const e = this.engine; for (const t of e.toasts.splice(0)) this.news.push([t.text, t.kind]);
     this.pumpToasts();
+    if (e.stats.breaches !== this.breaches) { if (this.breaches !== undefined && e.lockdown > 0) this.queue.push({ title: 'SHIELD DOWN', sub: `Back to wave ${e.wave}. Build up the sentry.`, low: true }); this.breaches = e.stats.breaches; }
     if (e.pendingBanner) { this.queue.push(e.pendingBanner); e.pendingBanner = null; }
-    if (!this.bannerOn && this.queue.length) {
-      const b = this.queue.shift(), n = $('#banner'); this.bannerOn = true; rich(n.children[0], b.title); rich(n.children[1], b.sub || ''); n.classList.add('on');
+    if (!this.bannerOn && this.queue.length && !document.body.classList.contains('cine')) {
+      const b = this.queue.shift(), n = $('#banner'); this.bannerOn = true; rich(n.children[0], b.title); rich(n.children[1], b.sub || ''); n.classList.toggle('low', !!b.low && (!this.tab || this.docked)); n.classList.add('on');
       setTimeout(() => n.classList.remove('on'), 2300); setTimeout(() => { this.bannerOn = false; }, 2700);
     }
   }
@@ -484,13 +514,22 @@ export class GameUI {
     const d = DISTRICTS[this.pickDistrict];
     const c = this.modal(`<h2>REBOOT INTO ${d.name.toUpperCase()}?</h2><p>You lose credits, floors, sentry levels and TECH.</p><p>You keep Ψ, ◆, labs, medals and jobs.</p><strong class="m-big">${ICONS.rich(`+${fmt(gain)}Ψ`)}</strong><div class="m-row"><button class="btn" data-x>NOT YET</button><button class="btn amber" data-go>REBOOT</button></div>`.replace('Ψ, ◆', ICONS.rich('Ψ, ◆')));
     $('[data-x]', c).addEventListener('click', () => this.closeModal());
-    $('[data-go]', c).addEventListener('click', () => { this.closeModal(); if (e.performReboot(this.pickDistrict)) { this.buzz([30, 40, 60]); this.techSel = null; if (!this.docked) this.open(null); else this.open('factory'); if (this.world) this.world.focusTop(); } });
+    $('[data-go]', c).addEventListener('click', () => { this.closeModal(); this.reboot(d); });
+  }
+  reboot(d) {
+    const e = this.engine, w = this.world, info = { name: d.name, gain: `+${fmt(e.getPendingShards())} PSI` };
+    const show = w && w.playReboot(info, () => { document.body.classList.remove('cine'); clearTimeout(this.cineT); this.placeWorld(); });
+    if (!e.performReboot(this.pickDistrict)) { if (show) w.skipReboot(); return; }
+    this.buzz([30, 40, 60]); this.techSel = null;
+    if (show) { e.pendingBanner = null; document.body.classList.add('cine'); this.cineT = setTimeout(() => w.skipReboot(), 12000); }
+    if (!this.docked) this.open(null); else this.open('factory');
+    if (w && !show) w.focusTop();
   }
   showMenu() {
     const e = this.engine, row = (id, name, on) => `<button class="opt" data-o="${id}"><span>${name}</span><b class="${on ? 'on' : ''}">${on ? 'ON' : 'OFF'}</b></button>`;
     const auto = e.labLvl('l_auto') > 0 || e.labLvl('l_autostat') > 0;
     const c = this.modal(`<h2>OPTIONS</h2>${row('sound', 'Sound', SFX.enabled)}${navigator.vibrate ? row('haptic', 'Vibration', this.haptics) : ''}${auto ? row('auto', 'Auto-buy', e.autoBuyEnabled) : ''}
-      <details><summary>How it works</summary><p><b>Hold the lever</b> (or Space) to overclock. Let go in the gold zone for a steam payout. Hold too long and it overheats.</p><p><b>Lines</b> double at levels 10, 25, 50, 100 and up. Tap a floor in the tower to jump to it. Hold a buy button to keep buying.</p><p><b>Raids</b> never stop. Every wave you reach adds 3% income this run. If the shield breaks you drop a few waves, nothing else.</p><p><b>Reboot</b> when income slows down. Ψ adds 5% each, forever. Harder districts pay far more.</p><p><b>Gold couriers</b> cross the sky now and then. Tap them.</p></details>
+      <details><summary>How it works</summary><p><b>Hold the lever</b> (or Space) to overclock. Let go in the gold zone for a steam payout. Hold too long and it overheats.</p><p><b>Lines</b> double at levels 10, 25, 50, 100 and up. Tap a floor in the tower to jump to it. Hold a buy button to keep buying.</p><p><b>Raids</b> never stop. Every wave you reach adds 3% income this run. If the shield breaks or nearly does, the raid holds at one wave until the sentry is stronger. Tap <b>PUSH</b> to go on early.</p><p><b>Reboot</b> when income slows down. Ψ adds 5% each, forever. Harder districts pay far more.</p><p><b>Gold couriers</b> cross the sky now and then. Tap them.</p></details>
       <details><summary>Save file</summary><textarea id="sv" rows="3" spellcheck="false" aria-label="Save code"></textarea><div class="m-row"><button class="btn" data-o="export">COPY</button><button class="btn" data-o="import">LOAD</button></div><button class="btn danger" data-o="reset">ERASE EVERYTHING</button></details>
       <button class="btn amber big" data-o="close">RESUME</button>`);
     c.onclick = ev => {

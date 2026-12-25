@@ -26,6 +26,7 @@ const ICONS = (() => {
     bullet: '.....a...../....aya..../....yyy..../...ayyya.../...ayyya.../...ayyya.../...ooooo.../...ggggg.../...gwggd.../...gwggd.../...ggggd...',
     rate: 'a...a...a../ya..ya..ya./yya.yya.yya/wyyawyyawyy/.wyy.wyy.wy/.wyy.wyy.wy/wyyawyyawyy/yya.yya.yya/ya..ya..ya./a...a...a../...........',
     crit: '.....r...../...rrrrr.../..r..r..r../.r...r...r./.r..www..r./rrrrwrwrrrr/.r..www..r./.r...r...r./..r..r..r../...rrrrr.../.....r.....',
+    critx: 'r....r....r/.r...r...r./..r..r..r../...yyyyy.../...ywwwy.../rrrywwwyrrr/...ywwwy.../...yyyyy.../..r..r..r../.r...r...r./r....r....r',
     multi: 'b....b....b/.b...b...b./.w...w...w./..b..b..b../..b..b..b../...b.b.b.../....bbb..../....ggg..../...ggwgg.../..ddddddd../..ddddddd..',
     shield: '.mmmmmmmmm./.mwwmmmmtt./.mwmmmmmtt./.mwmmmmmtt./.mmmmmmmtt./.mmmmmmttt./..mmmmmtt../..mmmmttt../...mmttt.../....mtt..../.....t.....',
     regen: '....lll..../....lwl..../....lwl..../....lwl..../lllllwlllll/lwwwwwwwwll/lllllwlllll/....lwl..../....lwl..../....lll..../...........',

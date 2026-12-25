@@ -93,7 +93,7 @@ class SoundSynth {
   play(kind) {
     if (!this.enabled || !this.unlocked || document.hidden) return;
     // Frequent sounds are rate-limited so a busy factory never turns into noise.
-    const gap = { shot: 90, kill: 110, tap: 60, buy: 45 }[kind] || 0;
+    const gap = { shot: 90, shot_heavy: 90, shot_plasma: 110, shot_rail: 130, kill: 110, tap: 60, buy: 45 }[kind] || 0;
     const wall = performance.now();
     if (gap && wall - (this.lastPlayed[kind] || 0) < gap) return;
     this.lastPlayed[kind] = wall;
@@ -180,6 +180,13 @@ class SoundSynth {
       [440, 554, 659, 880].forEach((f, i) => osc('square', f, f * 1.01, 0.13, 0.055, i * 0.065));
     } else if (kind === 'shot') {
       osc('square', 880 + Math.random() * 120, 240, 0.045, 0.012);
+    } else if (kind === 'shot_heavy') {
+      osc('square', 620 + Math.random() * 90, 150, 0.06, 0.015);
+    } else if (kind === 'shot_plasma') {
+      osc('triangle', 420 + Math.random() * 60, 1250, 0.09, 0.022);
+    } else if (kind === 'shot_rail') {
+      osc('sawtooth', 1700, 90, 0.12, 0.013);
+      noiseBurst(0.07, 2600, 0.016);
     } else if (kind === 'kill') {
       noiseBurst(0.12, 900, 0.045);
       osc('square', 200, 60, 0.09, 0.02);
@@ -190,8 +197,21 @@ class SoundSynth {
     } else if (kind === 'breach') {
       noiseBurst(0.45, 500, 0.15);
       osc('sawtooth', 300, 90, 0.35, 0.08);
-      osc('square', 220, 220, 0.12, 0.05, 0.3);
-      osc('square', 165, 165, 0.2, 0.05, 0.44);
+      [2100, 2900, 1700, 2500].forEach((f, i) => osc('triangle', f, f * 0.6, 0.09, 0.03, 0.03 + i * 0.05));   // glass
+      for (let i = 0; i < 3; i++) { osc('square', 330, 330, 0.26, 0.022, 0.6 + i * 0.8); osc('square', 247, 247, 0.3, 0.022, 0.92 + i * 0.8); }   // siren
+    } else if (kind === 'shield_up') {
+      osc('triangle', 220, 880, 0.3, 0.05);
+      osc('sine', 1320, 1320, 0.25, 0.03, 0.22);
+    } else if (kind === 'power_off') {
+      osc('sine', 120, 48, 0.12, 0.13);
+      noiseBurst(0.05, 700, 0.07);
+      osc('sawtooth', 240, 60, 0.18, 0.025, 0.02);
+    } else if (kind === 'collapse') {
+      noiseBurst(0.9, 420, 0.17);
+      osc('sawtooth', 90, 28, 0.8, 0.09);
+    } else if (kind === 'rise') {
+      osc('sawtooth', 55, 220, 0.7, 0.05);
+      [220, 277, 330, 440, 554, 659].forEach((f, i) => osc('triangle', f, f * 1.01, 0.32, 0.055, 0.3 + i * 0.09));
     } else if (kind === 'built') {
       osc('sine', 70, 38, 0.3, 0.2);
       noiseBurst(0.25, 500, 0.12);
@@ -200,8 +220,8 @@ class SoundSynth {
       osc('sawtooth', 760, 200, 0.15, 0.075);
       osc('square', 520, 1080, 0.13, 0.055, 0.055);
     } else if (kind === 'reboot') {
-      osc('sawtooth', 110, 52, 0.32, 0.095);
-      [220, 277, 330, 440, 659].forEach((f, i) => osc('triangle', f, f * 1.02, 0.22, 0.06, 0.1 + i * 0.075));
+      osc('sawtooth', 220, 30, 1.1, 0.07);
+      osc('triangle', 660, 110, 0.9, 0.05);
     }
   }
 }

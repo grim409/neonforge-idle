@@ -10,9 +10,9 @@ const fs = require('fs'), vm = require('vm'), path = require('path');
 const src = f => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
 
 const STYLES = {
-  active: { hold: 0.60, buyEvery: 1, taps: 2,   vents: true,  drones: 0.9, radio: 0.9 },
-  casual: { hold: 0.15, buyEvery: 20, taps: 12,  vents: false, drones: 0.4, radio: 0.4 },
-  idle:   { hold: 0,    buyEvery: 120, taps: 40, vents: false, drones: 0,   radio: 0 }
+  active: { hold: 0.60, buyEvery: 1, taps: 2, holdBuy: 5,   vents: true,  drones: 0.9, radio: 0.9 },
+  casual: { hold: 0.15, buyEvery: 20, taps: 12, holdBuy: 10,  vents: false, drones: 0.4, radio: 0.4 },
+  idle:   { hold: 0,    buyEvery: 120, taps: 40, holdBuy: 10, vents: false, drones: 0,   radio: 0 }
 };
 
 function run(styleName, hours, seed = 7) {
@@ -40,7 +40,7 @@ function run(styleName, hours, seed = 7) {
     for (let n = 0; n < st.taps; n++) {   // humans only tap so fast
       const cps = Math.max(1, e.getTotalCps());
       const opts = [];
-      MACHINES.forEach((m, i) => { if (e.isMachineRevealed(m, i)) { const c = e.getBulkCost(m.id, 1); opts.push([c / e.getMachineGain(m.id), c, () => e.buyMachine(m.id, 1, true)]); } });
+      MACHINES.forEach((m, i) => { if (e.isMachineRevealed(m, i)) { const c = e.getBulkCost(m.id, 1); opts.push([c / e.getMachineGain(m.id), c, () => e.buyMachine(m.id, 1, true), !e.machines[m.id], () => e.getBulkCost(m.id, 1)]); } });
       for (const u of UPGRADE_TREE) if (!e.hasUpgrade(u.id) && e.isUpgradeReqMet(u.id)) {
         const c = e.getUpgradeCost(u.id); opts.push([c / (cps * (u.lane === 0 ? 0.5 : 0.25)), c, () => e.buyUpgrade(u.id)]);
       }
@@ -48,13 +48,17 @@ function run(styleName, hours, seed = 7) {
         const c = e.getCoreStatCost(cs.id), l = e.statLvl(cs.id);
         const gain = cs.id === 's_value' ? 0.05 / (1 + 0.05 * l) : cs.id === 's_belt' ? 0.03 / (1 + 0.03 * l)
           : cs.id === 't_dmg' || cs.id === 't_shield' ? 0.05 : cs.id === 't_regen' ? 0.035 : 0.02;
-        opts.push([c / (cps * gain), c, () => e.buyCoreStat(cs.id, 1, true)]);
+        opts.push([c / (cps * gain), c, () => e.buyCoreStat(cs.id, 1, true), false, () => (e.statLvl(cs.id) < cs.maxLevel ? e.getCoreStatCost(cs.id) : Infinity)]);
       }
       opts.sort((a, b) => a[0] - b[0]);
       // Take the best deal; if it is far away, grab the best cheap thing instead.
-      const pick = opts.find(o => o[1] <= e.credits && (o === opts[0] || o[1] < opts[0][1] * 0.15 || o[0] < opts[0][0] * 1.6));
+      // A brand new floor is irresistible: buy it the moment it is affordable.
+      const pick = opts.find(o => o[3] && o[1] <= e.credits)
+        || opts.find(o => o[1] <= e.credits && (o === opts[0] || o[1] < opts[0][1] * 0.15 || o[0] < opts[0][0] * 1.6));
       if (!pick || !pick[2]()) break;
       bought();
+      // Holding the button repeats the purchase, as in the real UI.
+      for (let h = 1; h < st.holdBuy && pick[4] && pick[4]() <= e.credits * 0.5 && pick[2](); h++) bought();
     }
   };
   const labPriority = ['l_auto', 'l_value', 'l_dmg', 'l_shield', 'l_shards', 'l_discount', 'l_seed', 'l_start', 'l_autostat', 'l_memory', 'l_speed', 'l_combo', 'l_golden', 'l_offline'];
@@ -82,7 +86,7 @@ function run(styleName, hours, seed = 7) {
       if (e.activeRadio && e.activeRadio.life < 40) { if (M.random() < st.radio) e.resolveRadioChoice(M.random() < 0.5 ? 'optA' : 'optB'); else e.dismissRadio(); }
     }
     if (tick % (st.buyEvery * 10) === 0) {
-      while (e.getCurrentMission().ready) e.claimMission();
+      for (let j; (j = e.getJobs().find(x => x.ready));) e.claimJob(j.slot);
       shop(); doLabs();
       for (const m of MACHINES) if (e.machines[m.id]) first(m.name);
       const uc = e.getUpgradeCount(); for (const k of [1, 6, 12, 18, 24, 30, 33]) if (uc >= k) first(k + ' tech');
@@ -109,7 +113,7 @@ function run(styleName, hours, seed = 7) {
   console.log('firsts:', firsts.map(f => `${f[1]} ${T(f[0])}`).join(' · '));
   console.log('runs  :', runs.slice(0, 40).map(r => `[${r.min.toFixed(0)}m D${r.d} w${r.wave} ₡${fmt(r.credits)} +${fmt(r.gain)}Ψ ×${r.boost.toFixed(2)} ${r.tech}t]`).join(' '));
   const g1 = gaps.map(g => g[1]).sort((a, b) => a - b), q = p => g1[Math.floor(g1.length * p)] || 0;
-  console.log(`wait between buys: median ${q(.5).toFixed(0)}s · 90% ${q(.9).toFixed(0)}s · 99% ${q(.99).toFixed(0)}s · longest ${q(.99999).toFixed(0)}s · medals ${e.getMedalCount()}/${ACHIEVEMENTS.length} · missions ${e.missionIndex} · breaches ${e.stats.breaches}`);
+  console.log(`wait between buys: median ${q(.5).toFixed(0)}s · 90% ${q(.9).toFixed(0)}s · 99% ${q(.99).toFixed(0)}s · longest ${q(.99999).toFixed(0)}s · medals ${e.getMedalCount()}/${ACHIEVEMENTS.length} · jobs ${e.stats.jobs} · breaches ${e.stats.breaches} (one per ${(t / 60 / Math.max(1, e.stats.breaches)).toFixed(1)}m)`);
   return { rows, firsts, runs };
 }
 

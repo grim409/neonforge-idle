@@ -21,7 +21,42 @@ const tests = {
   'saves survive a round trip'() { const a = make(); a.credits = 12345; a.shards = 8; a.machines.wafer_etcher = 14; a.coreStats.t_dmg = 6; a.upgrades.u_belt_1 = true; a.labs.levels.l_dmg = 3; a.bestWave = [22]; a.saveGame(); const b = make(); assert(b.loadGame()); for (const k of ['shards', 'district']) assert.equal(b[k], a[k]); assert(b.credits >= 12345); assert.equal(b.machines.wafer_etcher, 14); assert.equal(b.statLvl('t_dmg'), 6); assert(b.hasUpgrade('u_belt_1')); assert.equal(b.labLvl('l_dmg'), 3); const c = make(); assert(c.importSaveString(a.exportSaveString())); assert.equal(c.shards, 8); assert(!c.importSaveString('garbage')); },
   'damaged saves never poison the game'() { for (const bad of ['{"v":4}', '{"v":4,"credits":"NaN","machines":{"scrap_bot":-5,"nope":3},"bestWave":"x"}', '[]', 'null', '{{{']) { store.neonforge_v4_save = bad; const e = make(); e.loadGame(); run(e, 3); assert(Number.isFinite(e.credits), bad); assert(Number.isFinite(e.getTotalCps()), bad); } delete store.neonforge_v4_save; },
   'old v3 saves are left alone and welcomed'() { store.neonforge_v3_save = '{"v":3,"reboots":3}'; const e = make(); e.loadGame(); assert.equal(e.chips, 40); assert.equal(store.neonforge_v3_save, '{"v":3,"reboots":3}'); const f = make(); f.loadGame(); assert.equal(f.chips, 40); },
-  'every job, medal and radio call works'() { const e = make(); vm.runInContext('globalThis.R=RADIO_EVENTS; globalThis.M=MISSIONS', ctx); for (let i = 0; i < ctx.M.length + 12; i++) { e.missionIndex = i; const m = e.getCurrentMission(); assert(m.desc && m.chips > 0 && m.target > 0, i); } for (const r of ctx.R) for (const k of ['optA', 'optB']) { e.activeRadio = { ...r, life: 9 }; assert(e.resolveRadioChoice(k)); } },
+  'every job, medal and radio call works'() {
+    const e = make(); vm.runInContext('globalThis.R=RADIO_EVENTS; globalThis.M=MISSIONS', ctx);
+    for (let i = 0; i < ctx.M.length + 12; i++) { e.jobs = []; e.missionIndex = i; const js = e.getJobs(); assert.equal(js.length, 3); for (const m of js) assert(m.desc && m.chips > 0 && m.target > 0, i); assert.equal(new Set(js.map(m => m.desc)).size, 3); }
+    for (const r of ctx.R) for (const k of ['optA', 'optB']) { e.activeRadio = { ...r, life: 9 }; assert(e.resolveRadioChoice(k)); }
+  },
+  'a job you ignore never blocks the others'() {
+    const e = make(); e.jobs = []; e.missionIndex = 200; e.getJobs(); const stuck = e.jobs[0].k; let claimed = 0;
+    for (let n = 0; n < 40; n++) { const j = e.jobs[1]; j.base = -1e300; const c = e.chips; assert(e.claimJob(1)); assert(e.chips > c); claimed++; assert.equal(e.jobs.length, 3); assert.equal(e.jobs[0].k, stuck); }
+    assert.equal(e.stats.jobs, claimed); assert(!e.claimJob(0) || e.jobs[0].k !== stuck);
+  },
+  'jobs survive a save, and older saves get three of them'() {
+    const a = make(); a.jobs = []; a.missionIndex = 200; const want = a.getJobs().map(j => j.desc); a.saveGame(); const b = make(); b.loadGame(); assert.deepEqual(b.getJobs().map(j => j.desc), want);
+    const raw = JSON.parse(store.neonforge_v4_save); delete raw.jobs; raw.missionIndex = 5; store.neonforge_v4_save = JSON.stringify(raw); const c = make(); c.loadGame(); assert.equal(c.getJobs()[0].k, 5); assert.equal(c.getJobs().length, 3);
+    raw.jobs = [{ k: -1 }, { k: 'x' }, null, { k: 500 }, { k: 2 }]; store.neonforge_v4_save = JSON.stringify(raw); const d = make(); d.loadGame(); assert.equal(d.getJobs()[0].k, 2);
+  },
+  'after a break the raid holds until the sentry is stronger'() {
+    const e = make(); e.startWave(23); e.breach(); assert.equal(e.wave, 19, 'never regroups on the boss at 20'); assert(e.hold); e.lockdown = 0;
+    e.clearWave(); assert.equal(e.wave, 19); assert(e.getHoldProgress() < 0.2);
+    e.coreStats.t_dmg = (e.coreStats.t_dmg || 0) + 12; e.coreStats.t_shield = (e.coreStats.t_shield || 0) + 12; e.dirty = true; e.clearWave(); assert.equal(e.wave, 20); assert(!e.hold);
+    e.startWave(15); e.breach(); e.lockdown = 0; assert(e.pushOn()); e.clearWave(); assert.equal(e.wave, 13); assert(!e.pushOn());
+    e.breach(); e.lockdown = 0; e.hold.t = 0; const w = e.wave; e.clearWave(); assert.equal(e.wave, w + 1, 'time runs out');
+  },
+  'every district opens with a raid even a bare roof can win'() {
+    const n = vm.runInContext('DISTRICTS.length', ctx); for (let d = 0; d < n; d++) { const e = make(); e.district = d; e.startWave(1); e.shield = e.getShieldMax(); const b = e.stats.breaches; for (let i = 0; i < 2400 && e.runBestWave < 2; i++) { e.step(0.05); assert.equal(e.stats.breaches, b, 'district ' + d); } assert(e.runBestWave >= 2, 'district ' + d); }
+  },
+  'the reboot tab speaks up when a run stalls'() {
+    const e = make(); assert(!e.shouldReboot()); e.shards = 100; e.getPendingShards = () => 30; e.getRebootBoost = () => 1.25;
+    e.credits = 1e12; assert(!e.shouldReboot(), 'still plenty to buy'); e.credits = 0; for (const m of vm.runInContext('MACHINES', ctx)) e.machines[m.id] = 400; for (const s of vm.runInContext('CORE_STATS', ctx)) e.coreStats[s.id] = s.maxLevel; e.dirty = true;
+    e.getTotalCps = () => 1; assert(e.shouldReboot()); e.getRebootBoost = () => 1.05; assert(!e.shouldReboot()); e.getRebootBoost = () => 1.6; assert(e.shouldReboot());
+  },
+  'the sentry grows with every kind of upgrade'() {
+    const e = make(), P = vm.runInContext('SENTRY_PARTS', ctx); let k = e.getSentryLook(); assert.equal(k.mark, 1); assert(k.next && k.next.hint);
+    for (const id of ['t_dmg', 't_rate', 't_shield', 't_multi', 't_crit']) { const m = e.getSentryLook().mark; e.coreStats[id] = 40; e.dirty = true; assert(e.getSentryLook().mark > m, id); }
+    vm.runInContext('globalThis.CS=CORE_STATS; globalThis.UT=UPGRADE_TREE', ctx); for (const c of ctx.CS) e.coreStats[c.id] = c.maxLevel; for (const u of ctx.UT) e.upgrades[u.id] = true; e.dirty = true;
+    k = e.getSentryLook(); assert.equal(k.mark, 1 + P.reduce((n, p) => n + p.steps.length, 0), 'every step can be reached'); assert.equal(k.next, null);
+  },
   'huge numbers stay finite'() { const e = make(); vm.runInContext('globalThis.MM=MACHINES', ctx); for (const m of ctx.MM) e.machines[m.id] = 1000; e.shards = 1e5; e.credits = 1e60; e.dirty = true; e.startWave(200); run(e, 20); assert(Number.isFinite(e.credits) && Number.isFinite(e.getEnemyHp())); }
 };
 let bad = 0;

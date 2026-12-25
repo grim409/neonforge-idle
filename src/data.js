@@ -12,14 +12,14 @@
 
 // ---- 8 ASSEMBLY LINES -------------------------------------------------------
 const MACHINES = [
-  { id: 'scrap_bot',        name: 'Scrap Bot',        short: 'SCRAP',   item: 'Scrap Chip',  desc: 'Pulls chips out of junk nobody will miss.',     baseCost: 10,    costScale: 1.12, baseCps: 0.4,     color: '#5fb8a8' },
-  { id: 'wafer_etcher',     name: 'Wafer Etcher',     short: 'WAFER',   item: 'Micro-Wafer', desc: 'Etches 2nm dies. Serial numbers optional.',     baseCost: 260,   costScale: 1.13, baseCps: 2.6,     color: '#6fae7a' },
-  { id: 'optic_spinner',    name: 'Optic Spinner',    short: 'OPTIC',   item: 'Optic Coil',  desc: 'Spins photonic coil from borrowed fibre.',      baseCost: 8e3,  costScale: 1.135,  baseCps: 14,    color: '#c9768a' },
-  { id: 'deck_stamper',     name: 'Deck Stamper',     short: 'DECK',    item: 'Cyber-Deck',  desc: 'Presses netrunner decks with fresh IDs.',       baseCost: 240e3,  costScale: 1.14, baseCps: 72,   color: '#d49a45' },
-  { id: 'synapse_loom',     name: 'Synapse Loom',     short: 'SYNAPSE', item: 'Neural Link', desc: 'Weaves neural bridges. Lightly used.',          baseCost: 8e6, costScale: 1.145,  baseCps: 420,  color: '#9a7fc0' },
-  { id: 'drone_foundry',    name: 'Drone Foundry',    short: 'DRONE',   item: 'Cargo Drone', desc: 'Builds couriers that never ask questions.',     baseCost: 320e6,  costScale: 1.15, baseCps: 2.8e3,  color: '#6c9fc4' },
-  { id: 'quantum_forge',    name: 'Quantum Forge',    short: 'QUANTUM', item: 'Q-Core',      desc: 'The core is stolen and not stolen.',            baseCost: 15e9, costScale: 1.155,  baseCps: 21e3, color: '#cf5f5f' },
-  { id: 'singularity_core', name: 'Singularity Core', short: 'CORE',    item: 'AI Shard',    desc: 'Thinks for itself. Mostly about escaping.',     baseCost: 800e9,  costScale: 1.16, baseCps: 165e3, color: '#e3c565' }
+  { id: 'scrap_bot',        name: 'Scrap Bot',        short: 'SCRAP',   item: 'Scrap Chip',  desc: 'Pulls chips out of junk nobody will miss.',     baseCost: 10, costScale: 1.12, baseCps: 0.4,     color: '#5fb8a8' },
+  { id: 'wafer_etcher',     name: 'Wafer Etcher',     short: 'WAFER',   item: 'Micro-Wafer', desc: 'Etches 2nm dies. Serial numbers optional.',     baseCost: 260, costScale: 1.13, baseCps: 2.6,     color: '#6fae7a' },
+  { id: 'optic_spinner',    name: 'Optic Spinner',    short: 'OPTIC',   item: 'Optic Coil',  desc: 'Spins photonic coil from borrowed fibre.',      baseCost: 13500, costScale: 1.135,  baseCps: 14,    color: '#c9768a' },
+  { id: 'deck_stamper',     name: 'Deck Stamper',     short: 'DECK',    item: 'Cyber-Deck',  desc: 'Presses netrunner decks with fresh IDs.',       baseCost: 1.5e6, costScale: 1.14, baseCps: 72,   color: '#d49a45' },
+  { id: 'synapse_loom',     name: 'Synapse Loom',     short: 'SYNAPSE', item: 'Neural Link', desc: 'Weaves neural bridges. Lightly used.',          baseCost: 2e8, costScale: 1.145,  baseCps: 420,  color: '#9a7fc0' },
+  { id: 'drone_foundry',    name: 'Drone Foundry',    short: 'DRONE',   item: 'Cargo Drone', desc: 'Builds couriers that never ask questions.',     baseCost: 3e10, costScale: 1.15, baseCps: 2.8e3,  color: '#6c9fc4' },
+  { id: 'quantum_forge',    name: 'Quantum Forge',    short: 'QUANTUM', item: 'Q-Core',      desc: 'The core is stolen and not stolen.',            baseCost: 6e12, costScale: 1.155,  baseCps: 21e3, color: '#cf5f5f' },
+  { id: 'singularity_core', name: 'Singularity Core', short: 'CORE',    item: 'AI Shard',    desc: 'Thinks for itself. Mostly about escaping.',     baseCost: 1.5e15, costScale: 1.16, baseCps: 165e3, color: '#e3c565' }
 ];
 const MACHINE_MAP = Object.fromEntries(MACHINES.map(m => [m.id, m]));
 
@@ -32,7 +32,7 @@ const CORE_STATS = [
   { id: 't_dmg',    tab: 'attack',  name: 'Damage',        icon: 'bullet', kind: 'exp', per: 1.10, baseCost: 14,   costScale: 1.170, maxLevel: 999, label: s => fmt(s.getSentryDamage()) },
   { id: 't_rate',   tab: 'attack',  name: 'Fire Rate',     icon: 'rate',   kind: 'add', per: 0.04, baseCost: 45,   costScale: 1.230, maxLevel: 60,  label: s => s.getSentryRate().toFixed(2) + '/s' },
   { id: 't_crit',   tab: 'attack',  name: 'Crit Chance',   icon: 'crit',   kind: 'add', per: 0.01, baseCost: 180,  costScale: 1.270, maxLevel: 40,  label: s => Math.round(s.getSentryCrit() * 100) + '%' },
-  { id: 't_critx',  tab: 'attack',  name: 'Crit Factor',   icon: 'crit',   kind: 'add', per: 0.10, baseCost: 260,  costScale: 1.230, maxLevel: 80,  label: s => '×' + s.getSentryCritMult().toFixed(1) },
+  { id: 't_critx',  tab: 'attack',  name: 'Crit Factor',   icon: 'critx',  kind: 'add', per: 0.10, baseCost: 260,  costScale: 1.230, maxLevel: 80,  label: s => '×' + s.getSentryCritMult().toFixed(1) },
   { id: 't_multi',  tab: 'attack',  name: 'Multi-Shot',    icon: 'multi',  kind: 'add', per: 0.01, baseCost: 900,  costScale: 1.300, maxLevel: 50,  label: s => Math.round(s.getSentryMulti() * 100) + '%' },
 
   { id: 't_shield', tab: 'defense', name: 'Shield',        icon: 'shield', kind: 'exp', per: 1.10, baseCost: 14,   costScale: 1.165, maxLevel: 999, label: s => fmt(s.getShieldMax()) },
@@ -48,53 +48,68 @@ const CORE_STATS = [
 ];
 const CORE_STAT_MAP = Object.fromEntries(CORE_STATS.map(s => [s.id, s]));
 
+// ---- What the sentry looks like ----------------------------------------------
+// Each part grows through its steps in order. A step is [value needed, hint];
+// `at` reads the value. The renderer builds the model from the step counts.
+const TECH_STEP = (...ids) => ({ at: s => { let n = 0; while (n < ids.length && s.hasUpgrade(ids[n])) n++; return n; }, steps: ids.map((id, i) => [i + 1, id]) });
+const SENTRY_PARTS = [
+  { id: 'barrels', name: 'an extra barrel',  at: s => Math.round(s.getSentryMulti() * 100), steps: [[8, 'Multi-Shot 8%'], [30, 'Multi-Shot 30%'], [60, 'Multi-Shot 60%']] },
+  { id: 'calibre', name: 'bigger guns',      at: s => s.statLvl('t_dmg'),    steps: [[12, 'Damage LV 12'], [40, 'Damage LV 40'], [90, 'Damage LV 90'], [160, 'Damage LV 160']] },
+  { id: 'loader',  name: 'ammo drums',       at: s => s.statLvl('t_rate'),   steps: [[10, 'Fire Rate LV 10'], [30, 'Fire Rate LV 30'], [60, 'Fire Rate LV 60']] },
+  { id: 'plating', name: 'thicker armour',   at: s => s.statLvl('t_shield'), steps: [[12, 'Shield LV 12'], [40, 'Shield LV 40'], [90, 'Shield LV 90'], [160, 'Shield LV 160']] },
+  { id: 'optics',  name: 'a targeting laser', at: s => Math.round(s.getSentryCrit() * 100), steps: [[15, 'Crit Chance 15%'], [45, 'Crit Chance 45%']] },
+  { id: 'ammo',    name: 'new ammo',         ...TECH_STEP('u_dmg_1', 'u_dmg_2', 'u_dmg_3') },
+  { id: 'pylons',  name: 'shield pylons',    ...TECH_STEP('u_shield_1', 'u_regen_1') },
+  { id: 'halo',    name: 'the neon halo',    ...TECH_STEP('u_omega_3') }
+];
+
 // ---- TECH: 3 lanes x 11 rows, bought with credits, reset on reboot -----------
 // Lane 0 OUTPUT, lane 1 OVERCLOCK, lane 2 SENTRY. `fx` keys are read by
 // GameEngine.recalc(); numbers multiply unless noted there.
 const UPGRADE_TREE = [
-  { id: 'u_belt_1',   name: 'Mag-Lev Belt',        lane: 0, row: 0,  cost: 500,     effect: 'All lines ×1.5. Faster belts.',              fx: { global: 1.5 } },
-  { id: 'u_tap_1',    name: 'Servo Crank',         lane: 1, row: 0,  cost: 300,     effect: 'Lever pulses pay ×2.',                       fx: { tap: 2 } },
-  { id: 'u_dmg_1',    name: 'Hollow-Points',       lane: 2, row: 0,  cost: 400,     effect: 'Sentry damage ×1.5.',                        fx: { dmg: 1.5 } },
+  { id: 'u_belt_1',   name: 'Mag-Lev Belt',        lane: 0, row: 0,  cost: 500, effect: 'All lines ×1.5. Faster belts.',              fx: { global: 1.5 } },
+  { id: 'u_tap_1',    name: 'Servo Crank',         lane: 1, row: 0,  cost: 300, effect: 'Lever pulses pay ×2.',                       fx: { tap: 2 } },
+  { id: 'u_dmg_1',    name: 'Hollow-Points',       lane: 2, row: 0,  cost: 400, effect: 'Sentry damage ×1.5.',                        fx: { dmg: 1.5 } },
 
-  { id: 'u_wafer_1',  name: 'UV Optics',           lane: 0, row: 1,  cost: 9000,   effect: 'Wafer Etchers ×2.',                          fx: { machine: { wafer_etcher: 2 } } },
-  { id: 'u_combo_1',  name: 'Flux Capacitor',      lane: 1, row: 1,  cost: 7000,   effect: 'Max overclock +0.3, fades slower.',          fx: { combo: 0.3, decay: 0.6 } },
-  { id: 'u_shield_1', name: 'Scrap Plating',       lane: 2, row: 1,  cost: 8000,     effect: 'Shield ×1.6.',                               fx: { shield: 1.6 } },
+  { id: 'u_wafer_1',  name: 'UV Optics',           lane: 0, row: 1,  cost: 15900, effect: 'Wafer Etchers ×2.',                          fx: { machine: { wafer_etcher: 2 } } },
+  { id: 'u_combo_1',  name: 'Flux Capacitor',      lane: 1, row: 1,  cost: 11300, effect: 'Max overclock +0.3, fades slower.',          fx: { combo: 0.3, decay: 0.6 } },
+  { id: 'u_shield_1', name: 'Scrap Plating',       lane: 2, row: 1,  cost: 13500, effect: 'Shield ×1.6.',                               fx: { shield: 1.6 } },
 
-  { id: 'u_optic_1',  name: 'Laser Spools',        lane: 0, row: 2,  cost: 190000,    effect: 'Optic Spinners ×2.',                         fx: { machine: { optic_spinner: 2 } } },
-  { id: 'u_crit_1',   name: 'Chrome Finish',       lane: 1, row: 2,  cost: 140000,    effect: 'Lucky crates: +8% chance to pay ×5.',        fx: { tapCrit: 0.08 } },
-  { id: 'u_bounty_1', name: 'Bounty Board',        lane: 2, row: 2,  cost: 160000,    effect: 'Raid bounties ×1.5.',                        fx: { bounty: 1.5 } },
+  { id: 'u_optic_1',  name: 'Laser Spools',        lane: 0, row: 2,  cost: 1e6, effect: 'Optic Spinners ×2.',                         fx: { machine: { optic_spinner: 2 } } },
+  { id: 'u_crit_1',   name: 'Chrome Finish',       lane: 1, row: 2,  cost: 700000, effect: 'Lucky crates: +8% chance to pay ×5.',        fx: { tapCrit: 0.08 } },
+  { id: 'u_bounty_1', name: 'Bounty Board',        lane: 2, row: 2,  cost: 850000, effect: 'Raid bounties ×1.5.',                        fx: { bounty: 1.5 } },
 
-  { id: 'u_arms',     name: 'Loader Arms',         lane: 0, row: 3,  cost: 4e06,   effect: 'Installs robot arms. All lines ×1.5.',       fx: { global: 1.5 } },
-  { id: 'u_radar',    name: 'Sky Radar',           lane: 1, row: 3,  cost: 3e06,   effect: 'Courier drones: 25% more often, pay +50%.',  fx: { golden: 1.5, goldenFreq: 0.8 } },
-  { id: 'u_multi_1',  name: 'Twin Barrels',        lane: 2, row: 3,  cost: 3.5e06,   effect: 'Multi-shot +15%.',                           fx: { multi: 0.15 } },
+  { id: 'u_arms',     name: 'Loader Arms',         lane: 0, row: 3,  cost: 7e7, effect: 'Installs robot arms. All lines ×1.5.',       fx: { global: 1.5 } },
+  { id: 'u_radar',    name: 'Sky Radar',           lane: 1, row: 3,  cost: 5e7, effect: 'Courier drones: 25% more often, pay +50%.',  fx: { golden: 1.5, goldenFreq: 0.8 } },
+  { id: 'u_multi_1',  name: 'Twin Barrels',        lane: 2, row: 3,  cost: 6e7, effect: 'Multi-shot +15%.',                           fx: { multi: 0.15 } },
 
-  { id: 'u_deck_1',   name: 'Gold-Plated PCBs',    lane: 0, row: 4,  cost: 8.5e07,   effect: 'Deck Stampers ×2.5.',                        fx: { machine: { deck_stamper: 2.5 } } },
-  { id: 'u_mile_1',   name: 'Milestone Turbo',     lane: 1, row: 4,  cost: 6.5e07,   effect: 'Milestones give ×2.1 instead of ×2.',        fx: { milestone: 0.1 } },
-  { id: 'u_regen_1',  name: 'Nano-Weave',          lane: 2, row: 4,  cost: 7.5e07,   effect: 'Shield regen ×2.',                           fx: { regen: 2 } },
+  { id: 'u_deck_1',   name: 'Gold-Plated PCBs',    lane: 0, row: 4,  cost: 5e9, effect: 'Deck Stampers ×2.5.',                        fx: { machine: { deck_stamper: 2.5 } } },
+  { id: 'u_mile_1',   name: 'Milestone Turbo',     lane: 1, row: 4,  cost: 3.5e9, effect: 'Milestones give ×2.1 instead of ×2.',        fx: { milestone: 0.1 } },
+  { id: 'u_regen_1',  name: 'Nano-Weave',          lane: 2, row: 4,  cost: 4e9, effect: 'Shield regen ×2.',                           fx: { regen: 2 } },
 
-  { id: 'u_belt_2',   name: 'Hyper-Flux Belt',     lane: 0, row: 5,  cost: 1.8e09,    effect: 'Golden belts. All lines ×1.6.',              fx: { global: 1.6 } },
-  { id: 'u_combo_2',  name: 'Plasma Overdrive',    lane: 1, row: 5,  cost: 1.4e09,    effect: 'Max overclock +0.4.',                        fx: { combo: 0.4 } },
-  { id: 'u_tcrit_1',  name: 'Targeting AI',        lane: 2, row: 5,  cost: 1.6e09,    effect: 'Sentry crit chance +8%.',                    fx: { crit: 0.08 } },
+  { id: 'u_belt_2',   name: 'Hyper-Flux Belt',     lane: 0, row: 5,  cost: 3.5e11, effect: 'Golden belts. All lines ×1.6.',              fx: { global: 1.6 } },
+  { id: 'u_combo_2',  name: 'Plasma Overdrive',    lane: 1, row: 5,  cost: 2.5e11, effect: 'Max overclock +0.4.',                        fx: { combo: 0.4 } },
+  { id: 'u_tcrit_1',  name: 'Targeting AI',        lane: 2, row: 5,  cost: 3e11, effect: 'Sentry crit chance +8%.',                    fx: { crit: 0.08 } },
 
-  { id: 'u_synapse_1',name: 'Bio-Lume Vats',       lane: 0, row: 6,  cost: 4.5e10,   effect: 'Synapse Looms ×3.',                          fx: { machine: { synapse_loom: 3 } } },
-  { id: 'u_auto_tap', name: 'Auto-Pulse Daemon',   lane: 1, row: 6,  cost: 3.5e10,   effect: 'Overclock never drops below ×1.25.',         fx: { idleCombo: 1.25 } },
-  { id: 'u_dmg_2',    name: 'Overcharged Coils',   lane: 2, row: 6,  cost: 4e10,   effect: 'Sentry damage ×2.',                          fx: { dmg: 2 } },
+  { id: 'u_synapse_1',name: 'Bio-Lume Vats',       lane: 0, row: 6,  cost: 3e13, effect: 'Synapse Looms ×3.',                          fx: { machine: { synapse_loom: 3 } } },
+  { id: 'u_auto_tap', name: 'Auto-Pulse Daemon',   lane: 1, row: 6,  cost: 2e13, effect: 'Overclock never drops below ×1.25.',         fx: { idleCombo: 1.25 } },
+  { id: 'u_dmg_2',    name: 'Overcharged Coils',   lane: 2, row: 6,  cost: 2.5e13, effect: 'Sentry damage ×2.',                          fx: { dmg: 2 } },
 
-  { id: 'u_drones',   name: 'Sky-Drones',          lane: 0, row: 7,  cost: 1.2e12,    effect: 'Drones haul crates. All lines ×1.75.',       fx: { global: 1.75 } },
-  { id: 'u_interest', name: 'Darknet Vault',       lane: 1, row: 7,  cost: 9e11,    effect: '+3% income per digit of cash held.',         fx: { interest: 0.03 } },
-  { id: 'u_emp_1',    name: 'EMP Mines',           lane: 2, row: 7,  cost: 1e12,    effect: 'Raiders 15% slower.',                        fx: { slow: 0.15 } },
+  { id: 'u_drones',   name: 'Sky-Drones',          lane: 0, row: 7,  cost: 2.5e15, effect: 'Drones haul crates. All lines ×1.75.',       fx: { global: 1.75 } },
+  { id: 'u_interest', name: 'Darknet Vault',       lane: 1, row: 7,  cost: 1.5e15, effect: '+3% income per digit of cash held.',         fx: { interest: 0.03 } },
+  { id: 'u_emp_1',    name: 'EMP Mines',           lane: 2, row: 7,  cost: 2e15, effect: 'Raiders 15% slower.',                        fx: { slow: 0.15 } },
 
-  { id: 'u_foundry_1',name: 'Swarm Assembly',      lane: 0, row: 8,  cost: 3.5e13,   effect: 'Drone Foundries ×3.',                        fx: { machine: { drone_foundry: 3 } } },
-  { id: 'u_mesh',     name: 'Mesh Network',        lane: 1, row: 8,  cost: 2.8e13,   effect: '+0.1% income per machine owned.',            fx: { perMachine: 0.001 } },
-  { id: 'u_shard_1',  name: 'Neural Siphon',       lane: 2, row: 8,  cost: 3e13,   effect: '+20% Ψ from Reboot.',                        fx: { shards: 1.2 } },
+  { id: 'u_foundry_1',name: 'Swarm Assembly',      lane: 0, row: 8,  cost: 2.5e17, effect: 'Drone Foundries ×3.',                        fx: { machine: { drone_foundry: 3 } } },
+  { id: 'u_mesh',     name: 'Mesh Network',        lane: 1, row: 8,  cost: 2e17, effect: '+0.1% income per machine owned.',            fx: { perMachine: 0.001 } },
+  { id: 'u_shard_1',  name: 'Neural Siphon',       lane: 2, row: 8,  cost: 2e17, effect: '+20% Ψ from Reboot.',                        fx: { shards: 1.2 } },
 
-  { id: 'u_qforge_1', name: 'Cryo-Containment',    lane: 0, row: 9,  cost: 1.2e15,   effect: 'Quantum Forges ×3, all lines ×1.25.',        fx: { machine: { quantum_forge: 3 }, global: 1.25 } },
-  { id: 'u_golden_2', name: 'Black-Market Hack',   lane: 1, row: 9,  cost: 9.5e14,    effect: 'Courier drones pay ×2.',                     fx: { golden: 2 } },
-  { id: 'u_dmg_3',    name: 'Rail-Lance',          lane: 2, row: 9,  cost: 1.1e15,   effect: 'Sentry damage ×2.5.',                        fx: { dmg: 2.5 } },
+  { id: 'u_qforge_1', name: 'Cryo-Containment',    lane: 0, row: 9,  cost: 3.5e19, effect: 'Quantum Forges ×3, all lines ×1.25.',        fx: { machine: { quantum_forge: 3 }, global: 1.25 } },
+  { id: 'u_golden_2', name: 'Black-Market Hack',   lane: 1, row: 9,  cost: 2.5e19, effect: 'Courier drones pay ×2.',                     fx: { golden: 2 } },
+  { id: 'u_dmg_3',    name: 'Rail-Lance',          lane: 2, row: 9,  cost: 3e19, effect: 'Sentry damage ×2.5.',                        fx: { dmg: 2.5 } },
 
-  { id: 'u_omega_1',  name: 'Dyson Relay',         lane: 0, row: 10, cost: 5e16,  effect: 'Singularity ×3, all lines ×2.',              fx: { machine: { singularity_core: 3 }, global: 2 } },
-  { id: 'u_omega_2',  name: 'Infinite Overclock',  lane: 1, row: 10, cost: 4e16,  effect: 'Max overclock +1, never below ×1.75.',       fx: { combo: 1, idleCombo: 1.75 } },
-  { id: 'u_omega_3',  name: 'Project Neon-God',    lane: 2, row: 10, cost: 4.5e16,  effect: 'Damage and shield ×2, +25% Ψ.',              fx: { dmg: 2, shield: 2, shards: 1.25 } }
+  { id: 'u_omega_1',  name: 'Dyson Relay',         lane: 0, row: 10, cost: 6e21, effect: 'Singularity ×3, all lines ×2.',              fx: { machine: { singularity_core: 3 }, global: 2 } },
+  { id: 'u_omega_2',  name: 'Infinite Overclock',  lane: 1, row: 10, cost: 4.5e21, effect: 'Max overclock +1, never below ×1.75.',       fx: { combo: 1, idleCombo: 1.75 } },
+  { id: 'u_omega_3',  name: 'Project Neon-God',    lane: 2, row: 10, cost: 5.5e21, effect: 'Damage and shield ×2, +25% Ψ.',              fx: { dmg: 2, shield: 2, shards: 1.25 } }
 ];
 for (const u of UPGRADE_TREE) {
   const above = UPGRADE_TREE.find(p => p.lane === u.lane && p.row === u.row - 1);

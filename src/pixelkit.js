@@ -173,10 +173,12 @@ void main(){
 
 const LIGHTING = /* glsl */`
 uniform float uT, uMirror, uTop, uSurge;
+uniform float uDark;          // everything in the tower above this height has no power
 uniform vec4 uRoom[10];      // rgb = lamp colour, a = brightness
 uniform vec3 uSkyLight, uStreetGlow;
 uniform vec4 uDL[6]; uniform vec3 uDC[6];
 const float TW=${(TOWER.W / 2).toFixed(2)}, TD=${(TOWER.D / 2).toFixed(2)}, FH=${TOWER.H.toFixed(2)}, GH=${TOWER.GH.toFixed(2)};
+float dead(vec3 w){ return step(uDark,w.y)*step(abs(w.x),TW+2.2)*step(w.z,TD+.5); }
 vec3 lightAt(vec3 w, vec3 n, float dither){
   float fi=w.y<GH?0.:floor((w.y-GH)/FH)+1.;
   float y0=fi<.5?0.:GH+(fi-1.)*FH, h=fi<.5?GH:FH;
@@ -194,7 +196,7 @@ vec3 lightAt(vec3 w, vec3 n, float dither){
     sum+=(max(dot(n,d*inversesqrt(q)),0.)*.8+.2)/(1.+q*.42);
   }
   sum=mix(sum,floor(sum*8.+dither)/8.,.7);
-  if(w.y>uTop){ float hy=w.y-uTop; float nearS=exp(-hy*.32)*smoothstep(-2.2,1.2,w.z+1.6)*step(abs(w.x),TW+2.2);
+  if(w.y>uTop){ float hy=w.y-uTop; float nearS=exp(-hy*.32)*smoothstep(-2.2,1.2,w.z+1.6)*step(abs(w.x),TW+2.2)*step(uTop,uDark);
     L+=(vec3(1.,.16,.38)*exp(-pow(w.x+1.9,2.)*.10)+vec3(.10,.85,.75)*exp(-pow(w.x-1.7,2.)*.10))*nearS*(.35+.65*max(n.y,0.))*.85; L*=1.15; }
   if(inside) L=L*.30+room.rgb*(sum*1.95+.10)*room.a;
   else { // light spilling out of the open front onto whatever is outside
@@ -236,13 +238,13 @@ void main(){
   else if(p==9){ vec2 q=floor(f*vec2(9.,9.)); float ln=step(.42,hash(vec2(q.x*.37+floor(q.y),floor(q.y+uT*3.)))); a*=.18+1.1*ln; }
   else if(p==0){ a*=.84+.26*grime; }
   vec3 c;
-  if(e>0.) c=a*(.35+e*(1.+uSurge*.35)); else c=a*lightAt(w,n,dz)*2.1;
+  if(e>0.) c=a*(.35+e*(1.+uSurge*.35))*(1.-.9*dead(w)); else c=a*lightAt(w,n,dz)*2.1;
   gl_FragColor=vec4(c,1.);
 }`;
 
 export function makeUniforms() {
   return {
-    uT: { value: 0 }, uMirror: { value: 1 }, uBelt: { value: 0 }, uTop: { value: 8 }, uSurge: { value: 0 },
+    uT: { value: 0 }, uMirror: { value: 1 }, uBelt: { value: 0 }, uTop: { value: 8 }, uSurge: { value: 0 }, uDark: { value: 999 },
     uRoom: { value: Array.from({ length: 10 }, () => new THREE.Vector4(1, 0.6, 0.3, 0)) },
     uSkyLight: { value: new THREE.Color(0x4a55a0) }, uStreetGlow: { value: new THREE.Color(0xa1336e) },
     uDL: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) },

@@ -52,9 +52,11 @@ const BAL = {
   shardBonus: 0.05,          // +5% income per Ψ ever earned (never spent)
   // Raids
   waveIncome: 1.03,          // +3% income per wave reached this run, compounding
-  hpBase: 7, hpGrowth: 1.30,
-  atkBase: 1.5, atkGrowth: 1.28,
-  breachFallback: 3,
+  hpBase: 7, hpGrowth: 1.38,
+  atkBase: 0.8, atkGrowth: 1.28,       // slower than hp: a losing fight wears you down, it doesn't snap
+  breachFallback: 3, rampWaves: 30,
+  holdGrowth: 1.6, holdSecs: 240, // after a breach, hold until the roof is this much stronger, or this long
+  digLow: 0.6, digGrowth: 1.5, digSecs: 150, // same, but for a wave that was only just survived
   bountySecs: 1.5,             // a whole wave pays ~3s of income (before bounty upgrades)
   // Active play
   tapFlat: 1, tapShare: 0.012,
@@ -62,6 +64,8 @@ const BAL = {
   freightBase: 0.10,
   offlineBase: 0.50, offlineCapSec: 86400
 };
+
+const JOB_SLOTS = 3;
 
 const ENEMY_TYPES = {
   drone: { hp: 1,    spd: 1.0,  dmg: 1,   weight: 1 },
@@ -94,8 +98,8 @@ class GameEngine {
     this.bestWave = [1];               // best wave reached per district, ever
     this.labs = { levels: {}, active: [], slots: 1 };
     this.achievements = {};
-    this.missionIndex = 0;
-    this.job = null;                   // current endless job {k, base, target}
+    this.missionIndex = 0;             // next job to hand out
+    this.jobs = [];                    // up to 3 open jobs {k, base, target}
     this.repStreet = 0;
     this.repCorpo = 0;
     this.steamVentCount = 0;
@@ -103,7 +107,7 @@ class GameEngine {
     this.autoBuyEnabled = true;
     this.stats = {
       runCredits: 0, lifetimeCredits: 0, taps: 0, goldenHits: 0, maxComboReached: 1,
-      playTimeSec: 0, runTimeSec: 0, kills: 0, wavesCleared: 0, machinesBought: 0, breaches: 0
+      playTimeSec: 0, runTimeSec: 0, kills: 0, wavesCleared: 0, machinesBought: 0, breaches: 0, jobs: 0
     };
     this.resetRun();
   }
@@ -137,6 +141,7 @@ class GameEngine {
     this.nextEnemyId = 1;
     this.fireAccum = 0;
     this.lockdown = 0;
+    this.hold = null;                  // {power, need, t, total}: regrouping after a breach
     this.startWave(1);
     this.shield = this.getShieldMax();
   }
@@ -337,12 +342,36 @@ class GameEngine {
   getSentryDps() {
     return this.getSentryDamage() * this.getSentryRate() * (1 + this.getSentryCrit() * (this.getSentryCritMult() - 1)) * (1 + this.getSentryMulti());
   }
+  // Time to reboot: a big jump is waiting, or a fair one is and the run has
+  // stalled, with nothing on the quick-buy bar within three minutes' income.
+  shouldReboot() {
+    if (this.getPendingShards() <= 0) return false;
+    const boost = this.getRebootBoost(); if (boost >= 1.5) return true; if (boost < 1.2) return false;
+    const s = this.getQuickBuySuggestions(), reach = this.credits + this.getTotalCps() * 180;
+    return [s.line, s.stat, s.tech].every(x => !x || x.cost > reach);
+  }
+  // Which model parts the sentry has earned, and the closest one still to come.
+  getSentryLook() {
+    const tiers = {}; let mark = 1, next = null;
+    for (const p of SENTRY_PARTS) {
+      const v = p.at(this); let n = 0;
+      while (n < p.steps.length && v >= p.steps[n][0]) n++;
+      tiers[p.id] = n; mark += n;
+      if (n === p.steps.length) continue;
+      const [need, hint] = p.steps[n], tech = UPGRADE_MAP[hint], near = tech ? (this.isUpgradeReqMet(hint) ? this.credits / this.getUpgradeCost(hint) : 0) : v / need;
+      if (!next || near > next.near) next = { part: p.id, name: p.name, hint: tech ? tech.name : hint, near };
+    }
+    return { mark, next, tiers, sig: Object.values(tiers).join('') };
+  }
   getShieldMax() { this.ensure(); return 40 * Math.pow(1.10, this.statLvl('t_shield')) * this.mods.shield * (1 + 0.12 * this.labLvl('l_shield')); }
   getShieldRegen() { this.ensure(); return 0.8 * Math.pow(1.10, this.statLvl('t_regen')) * this.mods.regen * (1 + 0.12 * this.labLvl('l_shield')); }
   getSlow() { this.ensure(); return Math.min(0.6, 0.01 * this.statLvl('t_slow') + this.mods.slow); }
   getBountyMult() { this.ensure(); return (1 + 0.05 * this.statLvl('s_bounty')) * this.mods.bounty; }
-  getEnemyHp(w = this.wave) { return BAL.hpBase * this.getDistrict().hp * Math.pow(BAL.hpGrowth, w - 1); }
-  getEnemyAtk(w = this.wave) { return BAL.atkBase * Math.pow(this.getDistrict().hp, 0.9) * Math.pow(BAL.atkGrowth, w - 1); }
+  // A district's toughness fades in over the first waves: every run opens with
+  // raids a fresh roof can win, and reaches full strength at BAL.rampWaves.
+  getDistrictThreat(w) { return Math.pow(this.getDistrict().hp, Math.min(1, (w - 1) / BAL.rampWaves)); }
+  getEnemyHp(w = this.wave) { return BAL.hpBase * this.getDistrictThreat(w) * Math.pow(BAL.hpGrowth, w - 1); }
+  getEnemyAtk(w = this.wave) { return BAL.atkBase * Math.pow(this.getDistrictThreat(w), 0.9) * Math.pow(BAL.atkGrowth, w - 1); }
 
   startWave(w) {
     this.wave = Math.max(1, w);
@@ -362,6 +391,7 @@ class GameEngine {
     this.spawnQueue = q;
     this.waveTotal = q.reduce((s, t) => s + ENEMY_TYPES[t].weight, 0);
     this.waveKilled = 0;
+    this.shieldLow = 1;                // lowest the shield got this wave, 0..1
   }
 
   spawnEnemy(type) {
@@ -399,6 +429,8 @@ class GameEngine {
       this.waveBreak -= dt;
       return;
     }
+
+    if (this.hold) this.hold.t -= dt;
 
     // Spawn
     if (this.spawnQueue.length) {
@@ -446,6 +478,7 @@ class GameEngine {
     const max = this.getShieldMax();
     if (incoming > 0) this.shield -= incoming;
     this.shield = Math.min(max, this.shield + this.getShieldRegen() * dt);
+    this.shieldLow = Math.min(this.shieldLow, this.shield / max);
     if (this.shield <= 0) { this.breach(); return; }
 
     if (!this.spawnQueue.length && !this.enemies.length) this.clearWave();
@@ -471,20 +504,35 @@ class GameEngine {
     }
     if (this.wave % 10 === 0) this.sfx('shift_clear');
     this.fx.push({ t: 'wave', wave: this.wave });
-    this.startWave(next);
+    if (this.hold) { if (this.isHoldOver()) this.pushOn(); }
+    else if (this.shieldLow < BAL.digLow) this.setHold(BAL.digGrowth, BAL.digSecs);
+    this.startWave(this.hold ? this.wave : next);
   }
 
-  // Losing is a pause, not a punishment: drop a few waves and dig back in.
+  // Losing is a pause, not a punishment: drop a few waves and hold there, on
+  // ground the roof can win, until the sentry is clearly stronger. Without the
+  // hold, a run at its wall would lose the shield over and over.
   breach() {
     this.stats.breaches++;
     this.fx.push({ t: 'breach' });
-    this.shakeRequest = 0.35;
+    this.shakeRequest = 0.5;
     this.sfx('breach');
-    const back = Math.max(1, this.wave - BAL.breachFallback);
+    let back = Math.max(1, this.wave - BAL.breachFallback);
+    if (back % 10 === 0) back = Math.max(1, back - 1);   // never regroup on a boss
+    this.setHold(BAL.holdGrowth, BAL.holdSecs, true);
     this.startWave(back);
     this.shield = 0.01;
-    this.lockdown = 3;
+    this.lockdown = 4;
   }
+  setHold(growth, secs, broke = false) { const power = this.getRaidPower(); this.hold = { power, need: power * growth, t: secs, total: secs, broke }; }
+  // One number for "how strong is the roof": damage out against damage soaked.
+  getRaidPower() { return Math.sqrt(this.getSentryDps() * (this.getShieldMax() + 15 * this.getShieldRegen())); }
+  isHoldOver() { return this.hold.t <= 0 || this.getRaidPower() >= this.hold.need; }
+  getHoldProgress() {
+    const h = this.hold; if (!h) return 1;
+    return Math.min(1, Math.max(1 - h.t / h.total, Math.log(this.getRaidPower() / h.power) / Math.log(h.need / h.power), 0));
+  }
+  pushOn() { if (!this.hold) return false; this.hold = null; this.fx.push({ t: 'push' }); return true; }
 
   // ==========================================================================
   // Buying
@@ -607,7 +655,7 @@ class GameEngine {
       }
       return best;
     };
-    const hurt = this.stats.breaches > 0 && this.shield < this.getShieldMax() * 0.6;
+    const hurt = !!this.hold || (this.stats.breaches > 0 && this.shield < this.getShieldMax() * 0.6);
     const stat = pick(hurt ? ['t_shield', 't_regen', 't_dmg'] : ['t_dmg', 't_shield', 's_value', 't_rate', 's_belt', 't_regen', 't_crit', 't_critx', 's_bounty', 's_fleet', 's_lever', 't_multi', 't_slow']);
     let tech = null;
     for (const u of UPGRADE_TREE) {
@@ -738,29 +786,45 @@ class GameEngine {
   }
 
   // ==========================================================================
-  // Missions
+  // Jobs: three open at once, so one you can't or won't do never blocks the rest
   // ==========================================================================
-  getCurrentMission() {
-    if (this.missionIndex < MISSIONS.length) {
-      const m = MISSIONS[this.missionIndex];
-      const [cur, target] = m.prog(this);
-      return { desc: m.desc, chips: m.chips, cur: Math.max(0, Math.min(cur, target)), target, ready: cur >= target };
+  jobKind(k) { return k < MISSIONS.length ? 'm' + k : 'e' + (k - MISSIONS.length) % ENDLESS_JOBS.length; }
+  fillJobs() {
+    while (this.jobs.length < JOB_SLOTS) {
+      let k = this.missionIndex++;
+      const open = this.jobs.map(j => this.jobKind(j.k));
+      while (open.includes(this.jobKind(k))) k = this.missionIndex++;
+      const job = { k };
+      if (k >= MISSIONS.length) {
+        const n = k - MISSIONS.length, def = ENDLESS_JOBS[n % ENDLESS_JOBS.length];
+        job.base = def.read(this); job.target = def.target(n);
+      }
+      this.jobs.push(job);
     }
-    const n = this.missionIndex - MISSIONS.length;
-    const def = ENDLESS_JOBS[n % ENDLESS_JOBS.length];
-    if (!this.job || this.job.k !== this.missionIndex) {
-      this.job = { k: this.missionIndex, base: def.read(this), target: def.target(n) };
-    }
-    const cur = def.read(this) - this.job.base;
-    return { desc: def.desc(this.job.target), chips: 6 + Math.min(14, Math.floor(n / 2)), cur: Math.min(cur, this.job.target), target: this.job.target, ready: cur >= this.job.target };
   }
-  claimMission() {
-    const m = this.getCurrentMission();
-    if (!m.ready) return false;
+  getJobs() {
+    this.fillJobs();
+    return this.jobs.map((j, slot) => {
+      let desc, chips, cur, target;
+      if (j.k < MISSIONS.length) { const m = MISSIONS[j.k]; [cur, target] = m.prog(this); desc = m.desc; chips = m.chips; }
+      else {
+        const n = j.k - MISSIONS.length, def = ENDLESS_JOBS[n % ENDLESS_JOBS.length];
+        target = j.target; cur = def.read(this) - j.base; desc = def.desc(target); chips = 6 + Math.min(14, Math.floor(n / 2));
+      }
+      return { slot, k: j.k, desc, chips, cur: Math.max(0, Math.min(cur, target)), target, ready: cur >= target };
+    });
+  }
+  // The one worth showing first: anything ready, else the closest to done.
+  getLeadJob() { return this.getJobs().sort((a, b) => b.ready - a.ready || b.cur / b.target - a.cur / a.target || a.slot - b.slot)[0]; }
+  claimJob(slot) {
+    const m = this.getJobs()[slot];
+    if (!m || !m.ready) return false;
     this.addChips(m.chips);
     const cash = Math.max(25, this.getBaseCps() * 8);
     this.addCredits(cash);
-    this.missionIndex++;
+    this.stats.jobs++;
+    this.jobs.splice(slot, 1);
+    this.fillJobs();
     this.notify(`Job done: +${m.chips} ◆  +₡${fmt(cash)}`, 'gold');
     this.sfx('milestone');
     this.saveGame();
@@ -944,7 +1008,7 @@ class GameEngine {
       district: this.district, bestWave: this.bestWave, runBestWave: this.runBestWave, wave: this.wave,
       machines: this.machines, coreStats: this.coreStats, upgrades: this.upgrades,
       labs: this.labs, achievements: this.achievements,
-      missionIndex: this.missionIndex, job: this.job,
+      missionIndex: this.missionIndex, jobs: this.jobs,
       repStreet: this.repStreet, repCorpo: this.repCorpo, steamVentCount: this.steamVentCount,
       tutorialStep: this.tutorialStep, autoBuyEnabled: this.autoBuyEnabled, stats: this.stats
     };
@@ -975,8 +1039,10 @@ class GameEngine {
       slots: Math.max(1, Math.min(LAB_SLOT_COSTS.length, num(labs.slots, 1)))
     };
     for (const a of ACHIEVEMENTS) if (o.achievements && o.achievements[a.id]) this.achievements[a.id] = true;
-    this.missionIndex = num(o.missionIndex);
-    this.job = o.job && Number.isFinite(o.job.target) ? o.job : null;
+    this.missionIndex = Math.max(0, Math.floor(num(o.missionIndex)));
+    // Saves from before three-at-once kept only the index: jobs then refill from it.
+    this.jobs = (Array.isArray(o.jobs) ? o.jobs : []).filter(j => j && Number.isInteger(j.k) && j.k >= 0 &&
+      (j.k < MISSIONS.length || (Number.isFinite(j.base) && Number.isFinite(j.target)))).slice(0, JOB_SLOTS);
     this.repStreet = num(o.repStreet);
     this.repCorpo = num(o.repCorpo);
     this.steamVentCount = num(o.steamVentCount);
