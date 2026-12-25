@@ -1,0 +1,29 @@
+// Headless sanity checks for the engine: node tools/check.js
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const store = {};
+const ctx = vm.createContext({ console, Math, Date, JSON, btoa, atob, escape, unescape, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } } });
+const load = f => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f });
+load('data.js'); load('engine.js');
+const make = () => vm.runInContext('new GameEngine()', ctx);
+const run = (e, secs) => { for (let i = 0; i < secs * 10; i++) e.step(0.1); };
+const tests = {
+  'a new game earns money on its own'() { const e = make(); run(e, 20); assert(e.credits > 15); },
+  'buying takes exactly the quoted price'() { const e = make(); e.credits = 1e4; const c = e.getBulkCost('scrap_bot', 10); assert(e.buyMachine('scrap_bot', 10)); assert(Math.abs(e.credits - (1e4 - c)) < 1e-6); assert.equal(e.machines.scrap_bot, 11); },
+  'you cannot spend what you do not have'() { const e = make(); e.credits = 1; assert(!e.buyMachine('scrap_bot', 1)); assert(!e.buyCoreStat('t_dmg', 1)); assert(!e.buyUpgrade('u_belt_1')); assert.equal(e.credits, 1); },
+  'MAX never overspends'() { const e = make(); e.credits = 5e6; for (const m of ['scrap_bot', 'wafer_etcher']) { e.buyMachine(m, 'max'); assert(e.credits >= 0); } e.credits = 5e5; e.buyCoreStat('t_dmg', 'max'); assert(e.credits >= 0); },
+  'steam pays only in the gold zone'() { const e = make(); e.setLever(true); run(e, 1); assert.equal(e.setLever(false).vented, false); e.boilerPsi = 0; e.setLever(true); run(e, 3); assert(e.isSweetSpot()); assert.equal(e.setLever(false).vented, true); assert(e.ventTimer > 0); },
+  'holding too long overheats'() { const e = make(); e.setLever(true); run(e, 4.5); assert(e.overheatTimer > 0); assert(!e.leverHeld); assert(e.setLever(true).blocked); },
+  'a broken shield is a setback, not a loss'() { const e = make(); e.runBestWave = 40; e.startWave(40); run(e, 60); assert(e.stats.breaches > 0); assert(e.wave < 40 && e.wave >= 1); assert.equal(e.runBestWave, 40); },
+  'reboot wipes the run and keeps the rest'() { const e = make(); e.stats.runCredits = 1e9; e.chips = 7; e.labs.levels.l_value = 2; e.machines.wafer_etcher = 9; const g = e.getPendingShards(); assert(g > 0); assert(e.performReboot(0)); assert.equal(e.shards, g); assert.equal(e.chips, 7); assert.equal(e.labLvl('l_value'), 2); assert(!e.machines.wafer_etcher); assert.equal(e.stats.runCredits, 0); assert(!e.performReboot(0)); },
+  'locked districts stay locked'() { const e = make(); e.stats.runCredits = 1e9; assert(!e.isDistrictUnlocked(1)); assert(!e.performReboot(1)); e.bestWave[0] = 41; assert(e.isDistrictUnlocked(1)); assert(e.performReboot(1)); assert.equal(e.district, 1); },
+  'labs run on the wall clock, even while away'() { const e = make(); let t = 1e12; e.now = () => t; e.chips = 50; assert(e.startLab('l_value')); assert(!e.startLab('l_dmg')); t += e.getLabTime('l_value') * 1000 + 5; e.applyAway(4000); assert.equal(e.labLvl('l_value'), 1); assert.equal(e.labs.active.length, 0); },
+  'offline pay is income x time x efficiency, capped'() { const e = make(); const b = e.getBaseCps(), c = e.credits; const r = e.applyAway(3600); assert(Math.abs(r.earned - b * 3600 * e.getOfflineEfficiency()) < 1e-6); assert(Math.abs(e.credits - c - r.earned) < 1e-6); assert(e.applyAway(1e7).capped); },
+  'saves survive a round trip'() { const a = make(); a.credits = 12345; a.shards = 8; a.machines.wafer_etcher = 14; a.coreStats.t_dmg = 6; a.upgrades.u_belt_1 = true; a.labs.levels.l_dmg = 3; a.bestWave = [22]; a.saveGame(); const b = make(); assert(b.loadGame()); for (const k of ['shards', 'district']) assert.equal(b[k], a[k]); assert(b.credits >= 12345); assert.equal(b.machines.wafer_etcher, 14); assert.equal(b.statLvl('t_dmg'), 6); assert(b.hasUpgrade('u_belt_1')); assert.equal(b.labLvl('l_dmg'), 3); const c = make(); assert(c.importSaveString(a.exportSaveString())); assert.equal(c.shards, 8); assert(!c.importSaveString('garbage')); },
+  'damaged saves never poison the game'() { for (const bad of ['{"v":4}', '{"v":4,"credits":"NaN","machines":{"scrap_bot":-5,"nope":3},"bestWave":"x"}', '[]', 'null', '{{{']) { store.neonforge_v4_save = bad; const e = make(); e.loadGame(); run(e, 3); assert(Number.isFinite(e.credits), bad); assert(Number.isFinite(e.getTotalCps()), bad); } delete store.neonforge_v4_save; },
+  'old v3 saves are left alone and welcomed'() { store.neonforge_v3_save = '{"v":3,"reboots":3}'; const e = make(); e.loadGame(); assert.equal(e.chips, 40); assert.equal(store.neonforge_v3_save, '{"v":3,"reboots":3}'); const f = make(); f.loadGame(); assert.equal(f.chips, 40); },
+  'every job, medal and radio call works'() { const e = make(); vm.runInContext('globalThis.R=RADIO_EVENTS; globalThis.M=MISSIONS', ctx); for (let i = 0; i < ctx.M.length + 12; i++) { e.missionIndex = i; const m = e.getCurrentMission(); assert(m.desc && m.chips > 0 && m.target > 0, i); } for (const r of ctx.R) for (const k of ['optA', 'optB']) { e.activeRadio = { ...r, life: 9 }; assert(e.resolveRadioChoice(k)); } },
+  'huge numbers stay finite'() { const e = make(); vm.runInContext('globalThis.MM=MACHINES', ctx); for (const m of ctx.MM) e.machines[m.id] = 1000; e.shards = 1e5; e.credits = 1e60; e.dirty = true; e.startWave(200); run(e, 20); assert(Number.isFinite(e.credits) && Number.isFinite(e.getEnemyHp())); }
+};
+let bad = 0;
+for (const [name, fn] of Object.entries(tests)) { for (const k in store) delete store[k]; try { fn(); console.log('ok    ' + name); } catch (err) { bad++; console.log('FAIL  ' + name + '\n      ' + String(err.stack).split('\n').slice(0, 3).join('\n      ')); } }
+console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

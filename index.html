@@ -2,18 +2,29 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>NEONFORGE // SECTOR-09 — 3D Cyberpunk Factory Idle</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23070a10'/%3E%3Crect x='2' y='2' width='12' height='12' fill='%23121b2b' stroke='%2300f0ff' stroke-width='1.5'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%2300f0ff'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23ffffff'/%3E%3C/svg%3E" />
-  <meta name="description" content="A mobile-first 3D WebGL cyberpunk factory idle game with animated machines, a Cargo Shipping Bay, tactile physical Overclock Lever, vertical 3-lane Upgrade Tree, and Neural Reboot prestige." />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>NEONFORGE // SECTOR-09</title>
+  <meta name="description" content="A cyberpunk pixel-art idle game. Build a smuggler's factory tower floor by floor, overclock it, and defend the roof from the repo company." />
+  <meta name="theme-color" content="#0d0b1c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NEONFORGE" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="preload" href="vendor/fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="vendor/fonts/pixelify-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="src/styles.css" />
 </head>
-<body class="crt-on">
+<body>
   <div id="app"></div>
+  <noscript>NEONFORGE needs JavaScript.</noscript>
   <script src="src/data.js"></script>
+  <script src="src/icons.js"></script>
   <script src="src/sprites.js"></script>
+  <script src="src/audio.js"></script>
   <script src="src/engine.js"></script>
-  <script src="src/ui.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
