@@ -1745,9 +1745,9 @@ class DioramaRenderer {
     sillBar.position.set(0, 4.46, 6.46);
     this.towerGroup.add(sillBar);
 
-    // 2. BIG ANGLED 3D STEEL CONTROL PANEL CONSOLE DESK
+    // 2. BIG ANGLED 3D STEEL CONTROL PANEL CONSOLE DESK (framed cleanly above the 1-Tap Quick-Upgrade Bar!)
     const panelGroup = new THREE.Group();
-    panelGroup.position.set(0, 4.18, 7.12);
+    panelGroup.position.set(0, 4.35, 7.03);
     panelGroup.rotation.x = 0.34;
 
     const mainDesk = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 1.55), consoleMat);
@@ -2440,13 +2440,14 @@ class DioramaRenderer {
     const beltTier = eng.hasUpgrade('u_belt_2') ? 2 : eng.hasUpgrade('u_belt_1') ? 1 : 0;
     this.railMat.color.setHex(beltTier === 2 ? 0x9c7b38 : beltTier === 1 ? 0x4a6b60 : 0x455054);
 
-    const beltSpeed = (1.35 + beltTier * 0.48) * (1 + (eng.combo - 1) * 0.32) * (frenzy ? 1.7 : 1);
+    const statBeltMult = eng.getBeltSpeedMult ? eng.getBeltSpeedMult() : 1;
+    const beltSpeed = (1.35 + beltTier * 0.48) * statBeltMult * (1 + (eng.combo - 1) * 0.32) * (frenzy ? 1.7 : 1);
     this.tex.belt.offset.x -= beltSpeed * 0.42 * dt;
     for (const r of this.rollers) r.rotation.z -= beltSpeed * 2.3 * dt;
 
     // 4. Unlock Truck Dock Bays 2 & 3 + Visual Fleet Upgrades as factory expands!
     const totalOwned = eng.getTotalMachines();
-    const upgradedFleet = beltTier >= 1 || (eng.shiftIndex || 0) >= 1;
+    const upgradedFleet = beltTier >= 1 || (eng.shiftIndex || 0) >= 1 || eng.statLvl('s_fleet') >= 2;
     for (const bay of this.truckBays) {
       const shouldBeActive = totalOwned >= bay.unlockMachines;
       if (shouldBeActive && !bay.active) {
@@ -2462,7 +2463,7 @@ class DioramaRenderer {
 
     // Spawn passive cargo across active long conveyor lanes
     if (totalOwned > 0) {
-      const rate = Math.min(6.4, 1.1 + Math.log2(totalOwned + 1) * 0.95) * (frenzy ? 1.45 : 1);
+      const rate = Math.min(7.5, (1.1 + Math.log2(totalOwned + 1) * 0.95) * Math.min(1.8, statBeltMult)) * (frenzy ? 1.45 : 1);
       this.itemSpawnAccum += rate * dt;
       if (this.itemSpawnAccum >= 1) {
         this.itemSpawnAccum -= 1;
@@ -2488,13 +2489,19 @@ class DioramaRenderer {
       it.mesh.position.x += beltSpeed * 0.98 * dt;
       it.mesh.rotation.y += it.spin * dt;
 
-      // Trigger Quality-Scanner Laser Arch flash + micro-sparks!
+      // Trigger Quality-Scanner Laser Arch flash + live crate-value +₡ popup!
       if (!it.scanned && it.mesh.position.x >= 0.25) {
         it.scanned = true;
         const sb = this.scannerBeams[it.laneIdx];
         if (sb) sb.flash = 1.0;
         if (Math.random() < 0.45) {
           this.spawn3DSparks(new THREE.Vector3(0.28, 0.95, this.laneZs[it.laneIdx]), 0xd9a14a, 2);
+        }
+        if (!this._lastScanPop || (t - this._lastScanPop) >= 0.55) {
+          this._lastScanPop = t;
+          const sp = this.projectToScreen(new THREE.Vector3(0.28, 1.48, this.laneZs[it.laneIdx]));
+          const cVal = eng.getCrateValue ? eng.getCrateValue() : Math.max(1, eng.getTotalCps());
+          this.spawnPopup(sp.x, sp.y, `${it.crit ? '★' : '+'}₡${fmt(cVal)}`, it.crit ? '#facc15' : '#9ee6c4');
         }
       }
 

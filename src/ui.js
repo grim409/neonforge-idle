@@ -8,9 +8,11 @@ class GameUI {
   constructor(engine) {
     this.engine = engine;
     this.activeTab = 'bay'; // 'bay' (full 3D) | 'build' | 'upgrades' | 'reboot'
+    this.buildSubTab = 'machines'; // 'machines' | 'stats'
     this.rebootSubTab = 'reboot';
     this.buyMode = 1;
     this.lastMachineSig = '';
+    this.lastStatsSig = '';
     this.lastTreeSig = '';
     this.lastRebootSig = '';
     this.lastToastSig = '';
@@ -18,6 +20,7 @@ class GameUI {
     this.lastMissionSig = '';
     this.lastShiftSig = '';
     this.lastRadioSig = '';
+    this.lastQuickSig = '';
     this.radioExpanded = false;
 
     this.mountShell();
@@ -66,7 +69,9 @@ class GameUI {
           <div class="cash-cluster">
             <div id="hud-credits" class="cash-main">₡0</div>
             <div class="cash-sub">
-              <span id="hud-cps">+₡0.7/s</span>
+              <span id="hud-cps">+₡1.2/s</span>
+              <span id="hud-mult" class="mult-pill">×1.0</span>
+              <span id="hud-crate" class="crate-pill">₡1/box</span>
               <span id="hud-frenzy" class="frenzy-pill" style="display:none;">🔥 3×</span>
             </div>
           </div>
@@ -83,11 +88,11 @@ class GameUI {
         <div id="shift-strip" class="shift-strip">
           <div class="shift-row">
             <span id="shift-name" class="shift-name">SHIFT 01 // SCRAP SALVAGE</span>
-            <span id="shift-badge" class="shift-badge">+20% PAY</span>
+            <span id="shift-badge" class="shift-badge">+25% PAY</span>
           </div>
           <div class="shift-bar-row">
             <div class="shift-track"><div id="shift-fill" class="shift-fill" style="width:0%"></div></div>
-            <span id="shift-val" class="shift-val">₡0 / ₡1.5K</span>
+            <span id="shift-val" class="shift-val">₡0 / ₡500</span>
           </div>
         </div>
 
@@ -141,7 +146,28 @@ class GameUI {
       <div id="shift-banner" class="shift-banner hidden">
         <div class="sb-kicker">★ SECTOR QUOTA CLEARED ★</div>
         <div id="sb-title" class="sb-title">SHIFT 01 // SCRAP SALVAGE</div>
-        <div id="sb-reward" class="sb-reward">+20% PERMANENT SECTOR PAY · +₡350</div>
+        <div id="sb-reward" class="sb-reward">+25% PERMANENT SECTOR PAY · +₡180</div>
+      </div>
+
+      <!-- ALWAYS-VISIBLE 1-TAP QUICK-UPGRADE CONSOLE BAR (Zero Menu Friction!) -->
+      <div id="quick-buy-wrap" class="quick-buy-wrap">
+        <div class="quick-buy-bar">
+          <button id="qb-machine" class="qb-btn">
+            <div id="qb-m-fill" class="qb-fill" style="width:0%"></div>
+            <span id="qb-m-lbl" class="qb-lbl">+1 Scrap Bot</span>
+            <span id="qb-m-cost" class="qb-cost">₡12</span>
+          </button>
+          <button id="qb-stat" class="qb-btn stat">
+            <div id="qb-s-fill" class="qb-fill" style="width:0%"></div>
+            <span id="qb-s-lbl" class="qb-lbl">📦 CRATE VAL</span>
+            <span id="qb-s-cost" class="qb-cost">₡10</span>
+          </button>
+          <button id="qb-slot3" class="qb-btn tech">
+            <div id="qb-t-fill" class="qb-fill" style="width:0%"></div>
+            <span id="qb-t-lbl" class="qb-lbl">⚡ Servo Crank</span>
+            <span id="qb-t-cost" class="qb-cost">₡45</span>
+          </button>
+        </div>
       </div>
 
       <!-- THE TOWER STYLE HALF-SCREEN SLIDE-UP CRT DRAWER (Live 3D factory runs visibly above!) -->
@@ -152,9 +178,13 @@ class GameUI {
             <button id="drawer-close" class="drawer-close">▼ HIDE</button>
           </div>
 
-          <!-- PANE: BUILD (8 MACHINES) -->
+          <!-- PANE: BUILD (8 MACHINES + 6 CORE WORKSHOP STATS!) -->
           <section id="pane-build" class="tab-pane">
-            <div class="bulk-bar">
+            <div class="sub-tabs">
+              <button id="sub-machines" class="pill-btn active">🏭 MACHINES</button>
+              <button id="sub-stats" class="pill-btn">🔧 WORKSHOP STATS</button>
+            </div>
+            <div id="bulk-bar" class="bulk-bar">
               <div class="bulk-group">
                 <span style="font-size:10px;color:var(--muted);font-weight:800;margin-right:2px;">BUY:</span>
                 <button class="pill-btn active" data-bulk="1">×1</button>
@@ -165,6 +195,7 @@ class GameUI {
             </div>
             <div class="scroll-body">
               <div id="machine-list" class="machine-list"></div>
+              <div id="core-stat-grid" class="stat-grid" style="display:none;"></div>
             </div>
           </section>
 
@@ -310,6 +341,71 @@ class GameUI {
     });
 
     document.getElementById('drawer-close').addEventListener('click', () => this.switchTab('bay'));
+
+    // BUILD drawer sub-tabs (Machines vs 6 repeatable Core Workshop Stats!)
+    const syncBuildSub = () => {
+      const isStats = this.buildSubTab === 'stats';
+      document.getElementById('sub-machines').classList.toggle('active', !isStats);
+      document.getElementById('sub-stats').classList.toggle('active', isStats);
+      document.getElementById('bulk-bar').style.display = isStats ? 'none' : 'flex';
+      document.getElementById('machine-list').style.display = isStats ? 'none' : 'flex';
+      document.getElementById('core-stat-grid').style.display = isStats ? 'grid' : 'none';
+      if (isStats) this.refreshCoreStats(true);
+      else this.refreshMachines(true);
+    };
+    document.getElementById('sub-machines').addEventListener('click', () => {
+      this.buildSubTab = 'machines';
+      syncBuildSub();
+    });
+    document.getElementById('sub-stats').addEventListener('click', () => {
+      this.buildSubTab = 'stats';
+      syncBuildSub();
+    });
+
+    // Always-Visible 1-Tap Quick-Upgrade Bar buttons!
+    document.getElementById('qb-machine').addEventListener('click', () => {
+      const sug = this.engine.getQuickBuySuggestions();
+      if (sug.machine && this.engine.buyMachine(sug.machine.id, 1)) {
+        if (this.renderer) this.renderer.spawnBeltItem(sug.machine.id, false);
+        this.refreshMachines(true);
+        this.refreshFast();
+      } else {
+        this.switchTab('build');
+      }
+    });
+    document.getElementById('qb-stat').addEventListener('click', () => {
+      const sug = this.engine.getQuickBuySuggestions();
+      if (sug.stat && this.engine.buyCoreStat(sug.stat.id)) {
+        this.lastStatsSig = '';
+        if (this.renderer) this.renderer.spawnBeltItem(null, true);
+        this.refreshFast();
+      } else {
+        this.buildSubTab = 'stats';
+        this.switchTab('build');
+        syncBuildSub();
+      }
+    });
+    document.getElementById('qb-slot3').addEventListener('click', () => {
+      const sug = this.engine.getQuickBuySuggestions();
+      const s3 = sug.slot3;
+      if (!s3) { this.switchTab('upgrades'); return; }
+      if (s3.kind === 'mission') {
+        if (this.engine.claimMission()) {
+          this.lastMissionSig = '';
+          this.refreshFast();
+        }
+      } else if (s3.kind === 'tech') {
+        if (this.engine.buyUpgrade(s3.id)) {
+          this.refreshUpgradeTree(true);
+          this.refreshMachines(true);
+          this.refreshFast();
+        } else {
+          this.switchTab('upgrades');
+        }
+      } else if (s3.kind === 'reboot') {
+        this.switchTab('reboot');
+      }
+    });
 
     // Bulk buy buttons
     document.querySelectorAll('[data-bulk]').forEach(btn => {
@@ -484,15 +580,19 @@ class GameUI {
 
     const sheet = document.getElementById('drawer-sheet');
     const titleEl = document.getElementById('drawer-title');
+    const qbWrap = document.getElementById('quick-buy-wrap');
 
     if (tab === 'bay') {
       sheet.classList.add('closed');
+      if (qbWrap) qbWrap.classList.remove('hidden');
     } else {
       sheet.classList.remove('closed');
+      if (qbWrap) qbWrap.classList.add('hidden');
       document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `pane-${tab}`));
       if (tab === 'build') {
-        titleEl.textContent = '🏭 ASSEMBLY LINE // MACHINES';
-        this.refreshMachines(true);
+        titleEl.textContent = '🏭 WORKSHOP // MACHINES & STATS';
+        if (this.buildSubTab === 'stats') this.refreshCoreStats(true);
+        else this.refreshMachines(true);
       } else if (tab === 'upgrades') {
         titleEl.textContent = '⚡ CIRCUIT LAB // UPGRADE TREE';
         this.refreshUpgradeTree(true);
@@ -889,12 +989,12 @@ class GameUI {
       document.getElementById('shift-val').textContent = 'MAX CONTRACT';
     }
 
-    // 2. Celebratory Shift Cleared Overlay Banner (auto-hides after 3.2s)
+      // 2. Celebratory Shift Cleared Overlay Banner (auto-hides after 3.2s)
     const banner = document.getElementById('shift-banner');
     if (e.pendingShiftBanner) {
       if (now - e.pendingShiftBanner.clearedAt < 3200) {
         document.getElementById('sb-title').textContent = e.pendingShiftBanner.name;
-        document.getElementById('sb-reward').textContent = `+20% PERMANENT SECTOR PAY · +₡${fmt(e.pendingShiftBanner.cashDrop)}`;
+        document.getElementById('sb-reward').textContent = `+25% PERMANENT SECTOR PAY · +₡${fmt(e.pendingShiftBanner.cashDrop)}`;
         banner.classList.remove('hidden');
       } else {
         e.pendingShiftBanner = null;
@@ -938,11 +1038,93 @@ class GameUI {
     }
   }
 
+  refreshCoreStats(force = false) {
+    const e = this.engine;
+    const sig = CORE_STATS.map(s => `${e.statLvl(s.id)}_${e.credits >= e.getCoreStatCost(s.id) ? 1 : 0}`).join('|');
+    if (!force && sig === this.lastStatsSig) return;
+    this.lastStatsSig = sig;
+    const grid = document.getElementById('core-stat-grid');
+    if (!grid) return;
+
+    grid.innerHTML = CORE_STATS.map(s => {
+      const lvl = e.statLvl(s.id);
+      const maxed = lvl >= s.maxLevel;
+      const cost = e.getCoreStatCost(s.id);
+      const canBuy = !maxed && e.credits >= cost;
+      const pct = maxed ? 100 : Math.min(100, Math.round((e.credits / Math.max(1, cost)) * 100));
+      return `
+        <button class="stat-card ${maxed ? 'bought' : canBuy ? 'afford' : ''}" data-csid="${s.id}" ${!canBuy ? 'disabled' : ''}>
+          <div class="sc-hdr">
+            <span class="sc-name">${s.icon} ${s.name}</span>
+            <span class="sc-lvl" style="color:${s.color}">Lv.${lvl}</span>
+          </div>
+          <div class="sc-desc">${s.desc}</div>
+          <div class="sc-foot">
+            <span class="sc-cur" style="color:${s.color}">${s.effectLabel(lvl)}</span>
+            <span class="sc-cost">${maxed ? 'MAX ✓' : `₡${fmt(cost)}`}</span>
+          </div>
+          <div class="sc-bar"><div class="sc-fill" style="width:${pct}%;background:${s.color};"></div></div>
+        </button>
+      `;
+    }).join('');
+
+    grid.querySelectorAll('[data-csid]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.engine.buyCoreStat(btn.dataset.csid)) {
+          if (this.renderer) this.renderer.spawnBeltItem(null, true);
+          this.refreshCoreStats(true);
+          this.refreshFast();
+        }
+      });
+    });
+  }
+
+  refreshQuickBuyBar() {
+    const e = this.engine;
+    const sug = e.getQuickBuySuggestions();
+    const m = sug.machine;
+    const s = sug.stat;
+    const s3 = sug.slot3;
+    const sig = `${m ? `${m.id}_${m.lvl}_${m.cost}_${m.pct}_${m.ready}` : ''}|${s ? `${s.id}_${s.cost}_${s.pct}_${s.ready}` : ''}|${s3 ? `${s3.kind}_${s3.label}_${s3.sub}_${s3.pct}_${s3.ready}` : ''}`;
+    if (sig === this.lastQuickSig) return;
+    this.lastQuickSig = sig;
+
+    const bm = document.getElementById('qb-machine');
+    if (bm && m) {
+      bm.classList.toggle('ready', m.ready);
+      document.getElementById('qb-m-lbl').textContent = m.label;
+      document.getElementById('qb-m-cost').textContent = `₡${fmt(m.cost)}`;
+      document.getElementById('qb-m-fill').style.width = `${m.pct}%`;
+    }
+
+    const bs = document.getElementById('qb-stat');
+    if (bs && s) {
+      bs.classList.toggle('ready', s.ready);
+      document.getElementById('qb-s-lbl').textContent = `${s.icon} ${s.label}`;
+      document.getElementById('qb-s-cost').textContent = `₡${fmt(s.cost)}`;
+      document.getElementById('qb-s-fill').style.width = `${s.pct}%`;
+    }
+
+    const bt = document.getElementById('qb-slot3');
+    if (bt && s3) {
+      bt.classList.toggle('ready', s3.ready);
+      bt.classList.toggle('gold-ready', s3.ready && (s3.kind === 'mission' || s3.kind === 'reboot'));
+      document.getElementById('qb-t-lbl').textContent = s3.kind === 'tech' ? `⚡ ${s3.label}` : s3.label;
+      document.getElementById('qb-t-cost').textContent = s3.sub;
+      document.getElementById('qb-t-fill').style.width = `${s3.pct}%`;
+    }
+  }
+
   // ---- FAST HUD TICK (~8Hz) ----
   refreshFast() {
     const e = this.engine;
     document.getElementById('hud-credits').textContent = `₡${fmt(e.credits)}`;
     document.getElementById('hud-cps').textContent = `+₡${fmt(e.getTotalCps())}/s`;
+
+    const multEl = document.getElementById('hud-mult');
+    if (multEl) multEl.textContent = `×${fmt(e.getGlobalMult())}`;
+    const crateEl = document.getElementById('hud-crate');
+    if (crateEl) crateEl.textContent = `₡${fmt(e.getCrateValue())}/box`;
 
     const fr = document.getElementById('hud-frenzy');
     if (e.frenzyTimer > 0) {
@@ -968,10 +1150,12 @@ class GameUI {
 
     // Live affordable badges on BUILD, TECH, REBOOT dock tabs!
     const availMachines = MACHINES.filter((m, i) => e.isMachineRevealed(m, i) && e.credits >= e.getBulkCost(m.id, 1)).length;
+    const availStats = CORE_STATS.filter(s => e.statLvl(s.id) < s.maxLevel && e.credits >= e.getCoreStatCost(s.id)).length;
     const bb = document.getElementById('badge-build');
     if (bb) {
-      bb.style.display = availMachines > 0 ? 'inline-block' : 'none';
-      bb.textContent = availMachines;
+      const totalBuild = availMachines + availStats;
+      bb.style.display = totalBuild > 0 ? 'inline-block' : 'none';
+      bb.textContent = totalBuild;
     }
 
     const availUpg = UPGRADE_TREE.filter(u => e.canBuyUpgrade(u.id)).length;
@@ -984,11 +1168,14 @@ class GameUI {
     br.style.display = pending > 0 ? 'inline-block' : 'none';
     br.textContent = `+${fmt(pending)}Ψ`;
 
+    this.refreshQuickBuyBar();
     this.refreshShiftAndRadio();
     this.refreshTutorialAndMission();
 
-    if (this.activeTab === 'build') this.refreshMachines(false);
-    else if (this.activeTab === 'upgrades') this.refreshUpgradeTree(false);
+    if (this.activeTab === 'build') {
+      if (this.buildSubTab === 'stats') this.refreshCoreStats(false);
+      else this.refreshMachines(false);
+    } else if (this.activeTab === 'upgrades') this.refreshUpgradeTree(false);
     else if (this.activeTab === 'reboot') this.refreshRebootTab();
 
     const now = Date.now();
@@ -1015,13 +1202,16 @@ class GameUI {
 
   refreshAll() {
     this.lastMachineSig = '';
+    this.lastStatsSig = '';
     this.lastTreeSig = '';
     this.lastRebootSig = '';
     this.lastNovaSig = '';
     this.lastMissionSig = '';
     this.lastShiftSig = '';
     this.lastRadioSig = '';
+    this.lastQuickSig = '';
     this.refreshMachines(true);
+    this.refreshCoreStats(true);
     this.refreshUpgradeTree(true);
     if (this.activeTab === 'reboot') this.refreshRebootTab();
     this.refreshFast();

@@ -10,9 +10,9 @@ const MACHINES = [
     name: 'Scrap Bot',
     item: 'Scrap Chip',
     desc: 'Salvages raw neon scrap chips onto the main belt.',
-    baseCost: 15,
-    costScale: 1.18,
-    baseCps: 0.7,
+    baseCost: 12,
+    costScale: 1.16,
+    baseCps: 1.2,
     color: '#00f0ff',
     accent: '#99faff',
     unlockAt: 0
@@ -22,179 +22,222 @@ const MACHINES = [
     name: 'Wafer Etcher',
     item: 'Micro-Wafer',
     desc: 'UV-laser etches precision 2nm silicon dies.',
-    baseCost: 300,
-    costScale: 1.18,
-    baseCps: 5,
+    baseCost: 120,
+    costScale: 1.17,
+    baseCps: 9,
     color: '#2dd4bf',
     accent: '#ccfbf1',
-    unlockAt: 120
+    unlockAt: 45
   },
   {
     id: 'optic_spinner',
     name: 'Optic Spinner',
     item: 'Optic Coil',
     desc: 'Spins high-bandwidth photonic fiber coils.',
-    baseCost: 7500,
-    costScale: 1.19,
-    baseCps: 38,
+    baseCost: 1600,
+    costScale: 1.18,
+    baseCps: 68,
     color: '#f472b6',
     accent: '#fbcfe8',
-    unlockAt: 3000
+    unlockAt: 550
   },
   {
     id: 'deck_stamper',
     name: 'Deck Stamper',
     item: 'Cyber-Deck',
     desc: 'Presses overclocked netrunner consoles.',
-    baseCost: 220000,
-    costScale: 1.19,
-    baseCps: 310,
+    baseCost: 24000,
+    costScale: 1.18,
+    baseCps: 520,
     color: '#ffb000',
     accent: '#fef08a',
-    unlockAt: 90000
+    unlockAt: 8500
   },
   {
     id: 'synapse_loom',
     name: 'Synapse Loom',
     item: 'Neural Link',
     desc: 'Weaves biocompatible neural bridge implants.',
-    baseCost: 8500000,
-    costScale: 1.20,
-    baseCps: 2900,
+    baseCost: 420000,
+    costScale: 1.19,
+    baseCps: 4500,
     color: '#05ffa1',
     accent: '#bbf7d0',
-    unlockAt: 3000000
+    unlockAt: 140000
   },
   {
     id: 'drone_foundry',
     name: 'Drone Foundry',
     item: 'Cargo Drone',
     desc: 'Assembles autonomous sky-logistics quadcopters.',
-    baseCost: 420000000,
+    baseCost: 9500000,
     costScale: 1.20,
-    baseCps: 32000,
+    baseCps: 46000,
     color: '#38bdf8',
     accent: '#e0f2fe',
-    unlockAt: 120000000
+    unlockAt: 3000000
   },
   {
     id: 'quantum_forge',
     name: 'Quantum Forge',
     item: 'Q-Core',
     desc: 'Entangles sub-zero quantum processor cores.',
-    baseCost: 28000000000,
-    costScale: 1.21,
-    baseCps: 420000,
+    baseCost: 280000000,
+    costScale: 1.20,
+    baseCps: 540000,
     color: '#ff2a6d',
     accent: '#fda4af',
-    unlockAt: 8000000000
+    unlockAt: 85000000
   },
   {
     id: 'singularity_core',
     name: 'Singularity Core',
     item: 'AI Shard',
     desc: 'Synthesizes self-evolving AI consciousness shards.',
-    baseCost: 2500000000000,
-    costScale: 1.22,
-    baseCps: 7500000,
+    baseCost: 12000000000,
+    costScale: 1.21,
+    baseCps: 7800000,
     color: '#facc15',
     accent: '#ffffff',
-    unlockAt: 600000000000
+    unlockAt: 3200000000
   }
 ];
 
 const MACHINE_MAP = Object.fromEntries(MACHINES.map(m => [m.id, m]));
 
-// Milestones per machine count — earned bursts at 25/50/100/150/200/300/400/500!
-const MILESTONES = [25, 50, 100, 150, 200, 300, 400, 500, 750, 1000];
+// Early & deep milestones — feel immediate 2× bursts at Lv.5 and Lv.10, then 25/50/100+!
+const MILESTONES = [5, 10, 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000];
+
+// ============================================================================
+// 6 REPEATABLE CORE WORKSHOP STATS (The Tower / Egg, Inc. constant upgrade loop!)
+// ============================================================================
+const CORE_STATS = [
+  {
+    id: 's_value', name: 'Crate Value', short: 'CRATE VAL', icon: '📦',
+    desc: '+25% Credit value on every crate & machine output.',
+    baseCost: 10, costScale: 1.34, maxLevel: 100, color: '#d4a14c',
+    effectLabel: lvl => `×${(1 + lvl * 0.25).toFixed(2)}`
+  },
+  {
+    id: 's_belt', name: 'Belt Overdrive', short: 'BELT SPD', icon: '⏩',
+    desc: '+15% conveyor speed & factory throughput per level.',
+    baseCost: 20, costScale: 1.38, maxLevel: 60, color: '#67b896',
+    effectLabel: lvl => `+${lvl * 15}%`
+  },
+  {
+    id: 's_fleet', name: 'Truck Fleet', short: 'TRUCK PAY', icon: '🚚',
+    desc: '+30% Truck Dock dispatch payout & +10% global freight pay.',
+    baseCost: 32, costScale: 1.42, maxLevel: 60, color: '#38bdf8',
+    effectLabel: lvl => `+${lvl * 30}%`
+  },
+  {
+    id: 's_lever', name: 'Overclock Rig', short: 'LEVER PWR', icon: '🔥',
+    desc: '+35% Lever pulse power & +0.15× Max Combo cap.',
+    baseCost: 25, costScale: 1.44, maxLevel: 40, color: '#f97316',
+    effectLabel: lvl => `+${(lvl * 0.15).toFixed(2)}×`
+  },
+  {
+    id: 's_boiler', name: 'Boiler Turbine', short: 'STEAM VENT', icon: '💨',
+    desc: '+25% Steam-Vent Surge payout & faster PSI charge.',
+    baseCost: 55, costScale: 1.48, maxLevel: 35, color: '#facc15',
+    effectLabel: lvl => `+${lvl * 25}%`
+  },
+  {
+    id: 's_crit', name: 'Crit Matrix', short: 'CRIT MOD', icon: '⚡',
+    desc: '+2% Crit chance & +0.35× Crit multiplier per level.',
+    baseCost: 75, costScale: 1.52, maxLevel: 30, color: '#f472b6',
+    effectLabel: lvl => `+${lvl * 2}%`
+  }
+];
+const CORE_STAT_MAP = Object.fromEntries(CORE_STATS.map(s => [s.id, s]));
 
 // ============================================================================
 // VERTICAL 3-LANE CIRCUIT UPGRADE TREE (33 Balanced Nodes across 11 Rows)
 // Lanes: 0 = OUTPUT (Cyan), 1 = OVERCLOCK & TAP (Amber), 2 = SYNERGY (Emerald)
 // ============================================================================
 const UPGRADE_TREE = [
-  // ---- ROW 0: Early Workshop (1–3 mins) ----
+  // ---- ROW 0: First 60–90 Seconds! ----
   {
     id: 'u_belt_1', name: 'Mag-Lev Belt', lane: 0, row: 0, req: [],
-    cost: 150, effect: 'All machines +25% output & faster belt.',
-    type: 'global_mult', value: 1.25
+    cost: 65, effect: 'All machines +30% output & faster belt.',
+    type: 'global_mult', value: 1.30
   },
   {
     id: 'u_tap_1', name: 'Servo Crank', lane: 1, row: 0, req: [],
-    cost: 100, effect: 'Base tap 2× and taps add +0.8% of ₡/s.',
+    cost: 45, effect: 'Base tap 2× and taps add +0.8% of ₡/s.',
     type: 'tap_boost', value: 2.0
   },
   {
     id: 'u_scrap_1', name: 'Tungsten Claws', lane: 2, row: 0, req: [],
-    cost: 220, effect: 'Scrap Bots produce 2× Credits.',
+    cost: 95, effect: 'Scrap Bots produce 2× Credits.',
     type: 'machine_mult', target: 'scrap_bot', value: 2
   },
 
-  // ---- ROW 1: First Expansion (3–8 mins) ----
+  // ---- ROW 1: First Expansion (2–4 mins) ----
   {
     id: 'u_wafer_1', name: 'UV Optics', lane: 0, row: 1, req: ['u_belt_1'],
-    cost: 1800, effect: 'Wafer Etchers produce 2× Credits.',
+    cost: 650, effect: 'Wafer Etchers produce 2× Credits.',
     type: 'machine_mult', target: 'wafer_etcher', value: 2
   },
   {
     id: 'u_combo_1', name: 'Overclock Capacitor', lane: 1, row: 1, req: ['u_tap_1'],
-    cost: 1400, effect: 'Max Hold/Tap Combo rises to 2.5× & decays slower.',
+    cost: 480, effect: 'Max Hold/Tap Combo rises to 2.5× & decays slower.',
     type: 'max_combo', value: 2.5
   },
   {
     id: 'u_syn_1', name: 'Scrap Recycling', lane: 2, row: 1, req: ['u_scrap_1'],
-    cost: 2400, effect: 'Every Wafer Etcher boosts Scrap Bots by +4%.',
-    type: 'synergy', src: 'wafer_etcher', dst: 'scrap_bot', pct: 0.04
+    cost: 900, effect: 'Every Wafer Etcher boosts Scrap Bots by +5%.',
+    type: 'synergy', src: 'wafer_etcher', dst: 'scrap_bot', pct: 0.05
   },
 
-  // ---- ROW 2: Optics & Chrome (8–16 mins) ----
+  // ---- ROW 2: Optics & Chrome (4–8 mins) ----
   {
     id: 'u_optic_1', name: 'Laser Spools', lane: 0, row: 2, req: ['u_wafer_1'],
-    cost: 22000, effect: 'Optic Spinners produce 2× Credits.',
+    cost: 6500, effect: 'Optic Spinners produce 2× Credits.',
     type: 'machine_mult', target: 'optic_spinner', value: 2.0
   },
   {
     id: 'u_crit_1', name: 'Chrome Finisher', lane: 1, row: 2, req: ['u_combo_1'],
-    cost: 16000, effect: '+8% Crit chance on taps (Chrome crits hit 4×!).',
+    cost: 4800, effect: '+8% Crit chance on taps (Chrome crits hit 4×!).',
     type: 'crit_chance', value: 0.08
   },
   {
     id: 'u_mile_1', name: 'Milestone Turbo', lane: 2, row: 2, req: ['u_syn_1'],
-    cost: 28000, effect: 'All 25/50/100 milestones boost 2.25× instead of 2×.',
+    cost: 8500, effect: 'All milestones boost 2.25× instead of 2×.',
     type: 'milestone_mult', value: 2.25
   },
 
-  // ---- ROW 3: Cyber-Decks & Robot Arms (16–30 mins) ----
+  // ---- ROW 3: Cyber-Decks & Robot Arms (8–14 mins) ----
   {
     id: 'u_arms', name: 'Robotic Loader Arms', lane: 0, row: 3, req: ['u_optic_1'],
-    cost: 220000, effect: 'Installs animated Robot Arms! Global output +35%.',
-    type: 'global_mult', value: 1.35, visual: 'arms'
+    cost: 65000, effect: 'Installs animated Robot Arms! Global output +40%.',
+    type: 'global_mult', value: 1.40, visual: 'arms'
   },
   {
     id: 'u_drone_luck', name: 'Sky-Radar Scanner', lane: 1, row: 3, req: ['u_crit_1'],
-    cost: 160000, effect: 'Golden Glitch Drones spawn 30% faster & pay +50% more.',
+    cost: 48000, effect: 'Golden Glitch Drones spawn 30% faster & pay +50% more.',
     type: 'golden_boost', value: 1.5
   },
   {
     id: 'u_deck_1', name: 'Gold-Plated PCBs', lane: 2, row: 3, req: ['u_mile_1'],
-    cost: 320000, effect: 'Deck Stampers 2× & boost Wafer Etchers +3% each.',
-    type: 'machine_and_syn', target: 'deck_stamper', mult: 2.0, dst: 'wafer_etcher', pct: 0.03
+    cost: 92000, effect: 'Deck Stampers 2× & boost Wafer Etchers +4% each.',
+    type: 'machine_and_syn', target: 'deck_stamper', mult: 2.0, dst: 'wafer_etcher', pct: 0.04
   },
 
-  // ---- ROW 4: Pre-Reboot Midgame (30–50 mins) ----
+  // ---- ROW 4: Pre-Reboot Midgame ----
   {
     id: 'u_belt_2', name: 'Hyper-Flux Conveyor', lane: 0, row: 4, req: ['u_arms'],
-    cost: 3200000, effect: 'Upgrades belt to golden Hyper-Flux! Global +45%.',
-    type: 'global_mult', value: 1.45, visual: 'belt2'
+    cost: 750000, effect: 'Upgrades belt to golden Hyper-Flux! Global +50%.',
+    type: 'global_mult', value: 1.50, visual: 'belt2'
   },
   {
     id: 'u_combo_2', name: 'Plasma Overdrive', lane: 1, row: 4, req: ['u_drone_luck'],
-    cost: 2400000, effect: 'Max Combo rises to 3.5× & taps add +1.5% of ₡/s.',
+    cost: 550000, effect: 'Max Combo rises to 3.5× & taps add +1.5% of ₡/s.',
     type: 'max_combo', value: 3.5
   },
   {
     id: 'u_interest', name: 'Darknet Vault', lane: 2, row: 4, req: ['u_deck_1'],
-    cost: 4200000, effect: 'Unspent Credits boost income +4% per digit (log10).',
+    cost: 980000, effect: 'Unspent Credits boost income +4% per digit (log10).',
     type: 'bank_interest', value: 0.04
   },
 
@@ -415,19 +458,19 @@ const MISSIONS = [
 
 // ============================================================================
 // 10 SECTOR SHIFT CONTRACTS (The Tower / Egg, Inc. escalating shift tiers!)
-// Completing each Shift grants a permanent +20% Sector Contract Bonus & payout!
+// Completing each Shift grants a permanent +25% Sector Contract Bonus & payout!
 // ============================================================================
 const SECTOR_SHIFTS = [
-  { id: 1,  name: 'SHIFT 01 // SCRAP SALVAGE',      target: 1500,          bonusText: '+20% Sector Pay', cashDrop: 350 },
-  { id: 2,  name: 'SHIFT 02 // GREY SILICON',       target: 18000,         bonusText: '+20% Sector Pay', cashDrop: 3200 },
-  { id: 3,  name: 'SHIFT 03 // BLACK OPTICS',       target: 180000,        bonusText: '+20% Sector Pay', cashDrop: 30000 },
-  { id: 4,  name: 'SHIFT 04 // DECK SYNDICATE',     target: 2200000,       bonusText: '+20% Sector Pay', cashDrop: 350000 },
-  { id: 5,  name: 'SHIFT 05 // LOWER-LEVEL CARTEL', target: 32000000,      bonusText: '+20% Sector Pay', cashDrop: 5000000 },
-  { id: 6,  name: 'SHIFT 06 // NEURAL SMUGGLERS',   target: 500000000,     bonusText: '+20% Sector Pay', cashDrop: 75000000 },
-  { id: 7,  name: 'SHIFT 07 // ORBITAL FREIGHT',    target: 9000000000,    bonusText: '+20% Sector Pay', cashDrop: 1200000000 },
-  { id: 8,  name: 'SHIFT 08 // QUANTUM MONOPOLY',   target: 200000000000,  bonusText: '+20% Sector Pay', cashDrop: 25000000000 },
-  { id: 9,  name: 'SHIFT 09 // DARKNET SOVEREIGN',  target: 5000000000000, bonusText: '+20% Sector Pay', cashDrop: 600000000000 },
-  { id: 10, name: 'SHIFT 10 // SINGULARITY BARON',  target: 150000000000000, bonusText: '+20% Sector Pay', cashDrop: 18000000000000 }
+  { id: 1,  name: 'SHIFT 01 // SCRAP SALVAGE',      target: 500,             bonusText: '+25% Sector Pay', cashDrop: 180 },
+  { id: 2,  name: 'SHIFT 02 // GREY SILICON',       target: 4500,            bonusText: '+25% Sector Pay', cashDrop: 1400 },
+  { id: 3,  name: 'SHIFT 03 // BLACK OPTICS',       target: 40000,           bonusText: '+25% Sector Pay', cashDrop: 12000 },
+  { id: 4,  name: 'SHIFT 04 // DECK SYNDICATE',     target: 350000,          bonusText: '+25% Sector Pay', cashDrop: 95000 },
+  { id: 5,  name: 'SHIFT 05 // LOWER-LEVEL CARTEL', target: 4000000,         bonusText: '+25% Sector Pay', cashDrop: 900000 },
+  { id: 6,  name: 'SHIFT 06 // NEURAL SMUGGLERS',   target: 60000000,        bonusText: '+25% Sector Pay', cashDrop: 12000000 },
+  { id: 7,  name: 'SHIFT 07 // ORBITAL FREIGHT',    target: 1000000000,      bonusText: '+25% Sector Pay', cashDrop: 200000000 },
+  { id: 8,  name: 'SHIFT 08 // QUANTUM MONOPOLY',   target: 25000000000,     bonusText: '+25% Sector Pay', cashDrop: 4500000000 },
+  { id: 9,  name: 'SHIFT 09 // DARKNET SOVEREIGN',  target: 800000000000,    bonusText: '+25% Sector Pay', cashDrop: 140000000000 },
+  { id: 10, name: 'SHIFT 10 // SINGULARITY BARON',  target: 35000000000000,  bonusText: '+25% Sector Pay', cashDrop: 6000000000000 }
 ];
 
 // ============================================================================

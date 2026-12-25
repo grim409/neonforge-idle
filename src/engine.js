@@ -50,6 +50,7 @@ class GameEngine {
     this.reboots = 0;
 
     this.machines = { scrap_bot: 1 };
+    this.coreStats = {};
     this.upgrades = {};
     this.rebootUpgrades = {};
     this.achievements = {};
@@ -84,7 +85,23 @@ class GameEngine {
 
   hasUpgrade(id) { return !!this.upgrades[id]; }
   rebLvl(id) { return this.rebootUpgrades[id] || 0; }
+  statLvl(id) { return (this.coreStats && this.coreStats[id]) || 0; }
   getUpgradeCount() { return Object.values(this.upgrades).filter(Boolean).length; }
+  getCoreStatCost(id) {
+    const s = CORE_STAT_MAP[id];
+    if (!s) return Infinity;
+    return Math.max(1, Math.floor(s.baseCost * Math.pow(s.costScale, this.statLvl(id)) * this.getMachineCostDiscount()));
+  }
+  buyCoreStat(id) {
+    const s = CORE_STAT_MAP[id];
+    if (!s || this.statLvl(id) >= s.maxLevel) return false;
+    const cost = this.getCoreStatCost(id);
+    if (this.credits < cost) return false;
+    this.credits -= cost;
+    this.coreStats[id] = this.statLvl(id) + 1;
+    if (typeof SFX !== 'undefined') SFX.play('buy');
+    return true;
+  }
   getTotalMachines() {
     return Object.values(this.machines).reduce((s, n) => s + (n || 0), 0);
   }
@@ -174,16 +191,32 @@ class GameEngine {
   }
 
   getSectorShiftMult() {
-    return Math.pow(1.20, this.shiftIndex || 0);
+    return Math.pow(1.25, this.shiftIndex || 0);
   }
 
   getRepCorpoMult() {
     return 1 + (this.repCorpo || 0) * 0.01;
   }
 
+  getBeltSpeedMult() {
+    return 1 + this.statLvl('s_belt') * 0.15;
+  }
+
+  getCrateValue() {
+    // Live display value per scanned crate on the belt!
+    const cps = this.getTotalCps();
+    const rate = Math.min(6.4, 1.1 + Math.log2(this.getTotalMachines() + 1) * 0.95) * this.getBeltSpeedMult();
+    return Math.max(1, cps / Math.max(0.8, rate));
+  }
+
   // Permanent/upgrade global multiplier (excluding temporary combo & frenzy)
   getBaseGlobalMult() {
     let m = 1;
+    // Core Workshop Stats (The Tower / Egg, Inc. repeatable multipliers!)
+    m *= (1 + this.statLvl('s_value') * 0.25);
+    m *= (1 + this.statLvl('s_belt') * 0.12);
+    m *= (1 + this.statLvl('s_fleet') * 0.10);
+
     for (const u of UPGRADE_TREE) {
       if (!this.hasUpgrade(u.id)) continue;
       if (u.type === 'global_mult') m *= u.value;
@@ -228,10 +261,10 @@ class GameEngine {
     }
 
     if (this.hasUpgrade('u_syn_1') && id === 'scrap_bot') {
-      unit *= (1 + (this.machines.wafer_etcher || 0) * 0.04);
+      unit *= (1 + (this.machines.wafer_etcher || 0) * 0.05);
     }
     if (this.hasUpgrade('u_deck_1') && id === 'wafer_etcher') {
-      unit *= (1 + (this.machines.deck_stamper || 0) * 0.03);
+      unit *= (1 + (this.machines.deck_stamper || 0) * 0.04);
     }
     if (this.hasUpgrade('u_foundry_1') && id !== 'drone_foundry' && id !== 'quantum_forge' && id !== 'singularity_core') {
       unit *= (1 + (this.machines.drone_foundry || 0) * 0.04);
@@ -258,20 +291,21 @@ class GameEngine {
     else if (this.hasUpgrade('u_combo_3')) cap = 5.0;
     else if (this.hasUpgrade('u_combo_2')) cap = 3.5;
     else if (this.hasUpgrade('u_combo_1')) cap = 2.5;
+    cap += this.statLvl('s_lever') * 0.15;
     cap += this.rebLvl('r_tap') * 0.5;
     return cap;
   }
 
   getCritChance() {
-    let c = 0.03 + (this.repStreet || 0) * 0.01;
+    let c = 0.04 + (this.repStreet || 0) * 0.01 + this.statLvl('s_crit') * 0.02;
     if (this.hasUpgrade('u_crit_1')) c += 0.08;
     if (this.hasUpgrade('u_crit_2')) c += 0.10;
     c += this.rebLvl('r_crit') * 0.05;
-    return Math.min(0.60, c);
+    return Math.min(0.68, c);
   }
 
   getCritMult() {
-    let m = this.hasUpgrade('u_crit_2') ? 8 : this.hasUpgrade('u_crit_1') ? 4 : 2.5;
+    let m = (this.hasUpgrade('u_crit_2') ? 8 : this.hasUpgrade('u_crit_1') ? 4 : 2.5) + this.statLvl('s_crit') * 0.35;
     m *= (1 + 0.25 * this.rebLvl('r_crit'));
     return m;
   }
@@ -283,7 +317,8 @@ class GameEngine {
       return;
     }
     if (isHoldingLever) {
-      this.boilerPsi = Math.min(100, this.boilerPsi + 34 * dt);
+      const chargeRate = 34 * (1 + this.statLvl('s_boiler') * 0.04);
+      this.boilerPsi = Math.min(100, this.boilerPsi + chargeRate * dt);
       if (this.boilerPsi >= 100) {
         this.overheatTimer = 2.2;
         this.boilerPsi = 100;
@@ -299,7 +334,8 @@ class GameEngine {
   releaseLeverSteamVent() {
     if (this.overheatTimer <= 0 && this.boilerPsi >= 62 && this.boilerPsi <= 96) {
       const streetMult = 1 + (this.repStreet || 0) * 0.02;
-      const bonus = Math.max(15, Math.round(this.getTotalCps() * 5 * streetMult));
+      const boilerMult = 1 + this.statLvl('s_boiler') * 0.25;
+      const bonus = Math.max(15, Math.round(this.getTotalCps() * 5 * streetMult * boilerMult));
       this.addCredits(bonus);
       this.combo = Math.min(this.getMaxCombo(), this.combo + 0.65);
       if (this.combo > this.stats.maxComboReached) this.stats.maxComboReached = this.combo;
@@ -314,9 +350,70 @@ class GameEngine {
   }
 
   claimTruckDispatch(dockIdx = 0) {
-    const bonus = Math.max(4, Math.round(this.getTotalCps() * 1.45));
+    const fleetMult = 1 + this.statLvl('s_fleet') * 0.30;
+    const bonus = Math.max(6, Math.round(this.getTotalCps() * 2.0 * fleetMult));
     this.addCredits(bonus);
     return { bonus, dockIdx };
+  }
+
+  getQuickBuySuggestions() {
+    // Slot 1: Best affordable or cheapest revealed Machine buy!
+    let bestMachine = null;
+    const revealed = MACHINES.filter((m, i) => this.isMachineRevealed(m, i));
+    const affordMachines = revealed.filter(m => this.credits >= this.getBulkCost(m.id, 1));
+    if (affordMachines.length > 0) {
+      // Pick highest-tier affordable machine for exciting leaps!
+      bestMachine = affordMachines[affordMachines.length - 1];
+    } else if (revealed.length > 0) {
+      // Pick cheapest revealed machine so player always sees a close target!
+      bestMachine = revealed.reduce((a, b) => (this.getBulkCost(a.id, 1) <= this.getBulkCost(b.id, 1) ? a : b));
+    }
+
+    // Slot 2: Cheapest non-maxed Core Workshop Stat!
+    let bestStat = null;
+    const availStats = CORE_STATS.filter(s => this.statLvl(s.id) < s.maxLevel);
+    if (availStats.length > 0) {
+      bestStat = availStats.reduce((a, b) => (this.getCoreStatCost(a.id) <= this.getCoreStatCost(b.id) ? a : b));
+    }
+
+    // Slot 3: Priority action — Ready Mission > Cheapest unlocked Tech Tree node > Ready Reboot!
+    const m = this.getCurrentMission();
+    let slot3 = null;
+    if (m && m.ready) {
+      slot3 = { kind: 'mission', label: '★ CLAIM', sub: m.rewardLabel, cost: 0, ready: true, pct: 100 };
+    } else {
+      const nextTechs = UPGRADE_TREE.filter(u => !this.hasUpgrade(u.id) && this.isUpgradeReqMet(u.id));
+      if (nextTechs.length > 0) {
+        const u = nextTechs.reduce((a, b) => (a.cost <= b.cost ? a : b));
+        slot3 = {
+          kind: 'tech', id: u.id, label: u.name, sub: `₡${fmt(u.cost)}`,
+          cost: u.cost, ready: this.credits >= u.cost,
+          pct: Math.min(100, Math.round((this.credits / Math.max(1, u.cost)) * 100))
+        };
+      } else if (this.getPendingShards() > 0) {
+        slot3 = { kind: 'reboot', label: 'REBOOT', sub: `+${fmt(this.getPendingShards())}Ψ`, cost: 0, ready: true, pct: 100 };
+      }
+    }
+
+    return {
+      machine: bestMachine ? {
+        id: bestMachine.id,
+        label: `+1 ${bestMachine.name}`,
+        lvl: this.machines[bestMachine.id] || 0,
+        cost: this.getBulkCost(bestMachine.id, 1),
+        ready: this.credits >= this.getBulkCost(bestMachine.id, 1),
+        pct: Math.min(100, Math.round((this.credits / Math.max(1, this.getBulkCost(bestMachine.id, 1))) * 100))
+      } : null,
+      stat: bestStat ? {
+        id: bestStat.id,
+        icon: bestStat.icon,
+        label: `${bestStat.short} Lv.${this.statLvl(bestStat.id) + 1}`,
+        cost: this.getCoreStatCost(bestStat.id),
+        ready: this.credits >= this.getCoreStatCost(bestStat.id),
+        pct: Math.min(100, Math.round((this.credits / Math.max(1, this.getCoreStatCost(bestStat.id))) * 100))
+      } : null,
+      slot3
+    };
   }
 
   getCurrentShift() {
@@ -333,7 +430,7 @@ class GameEngine {
       this.addCredits(sh.cashDrop);
       this.pendingShiftBanner = { ...sh, clearedAt: Date.now() };
       this.shakeRequest = 0.34;
-      this.notify(`★ ${sh.name} CLEARED! +20% Pay & +₡${fmt(sh.cashDrop)}!`, 'golden');
+      this.notify(`★ ${sh.name} CLEARED! +25% Pay & +₡${fmt(sh.cashDrop)}!`, 'golden');
       if (typeof SFX !== 'undefined') SFX.play('shift_clear');
       this.saveGame();
     }
@@ -404,12 +501,13 @@ class GameEngine {
     // Clean single-application scaling:
     // Flat click scales with globalMult, CPS contribution is ALREADY scaled by globalMult!
     const currentCps = this.getTotalCps();
-    const tapPerkMult = (this.hasUpgrade('u_tap_1') ? 2 : 1) * (1 + 0.5 * this.rebLvl('r_tap'));
-    const flatTap = 1.0 * tapPerkMult * this.getGlobalMult();
-    let cpsShare = 0.005; // 0.5% of current CPS per tap base
+    const leverMult = 1 + this.statLvl('s_lever') * 0.35;
+    const tapPerkMult = (this.hasUpgrade('u_tap_1') ? 2 : 1) * (1 + 0.5 * this.rebLvl('r_tap')) * leverMult;
+    const flatTap = 1.5 * tapPerkMult * this.getGlobalMult();
+    let cpsShare = 0.008; // 0.8% of current CPS per tap base
     if (this.hasUpgrade('u_tap_1')) cpsShare += 0.008;
     if (this.hasUpgrade('u_combo_2')) cpsShare += 0.015;
-    const cpsTap = currentCps * cpsShare * (1 + 0.25 * this.rebLvl('r_tap'));
+    const cpsTap = currentCps * cpsShare * (1 + 0.25 * this.rebLvl('r_tap')) * leverMult;
     return Math.max(1, flatTap + cpsTap);
   }
 
@@ -545,12 +643,12 @@ class GameEngine {
 
   // ---- NEURAL REBOOT PRESTIGE ----
   getRebootThreshold() {
-    return 5000000; // ₡5M run credits — ~25-45 min active play for first Reboot!
+    return 250000; // ₡250K run credits — rewarding first Prestige in ~10-15 min active play!
   }
 
   getPendingShards() {
     if (this.stats.runCredits < this.getRebootThreshold()) return 0;
-    let raw = Math.pow(this.stats.runCredits / 2500000, 0.42);
+    let raw = Math.pow(this.stats.runCredits / 120000, 0.45);
     if (this.hasUpgrade('u_shard_amp1')) raw *= 1.3;
     if (this.hasUpgrade('u_singularity_1')) raw *= 1.4;
     if (this.hasUpgrade('u_omega_3')) raw *= 1.5;
@@ -587,6 +685,7 @@ class GameEngine {
     this.credits = seedLvl > 0 ? Math.floor(250 * Math.pow(5, seedLvl - 1)) : 0;
     this.stats.runCredits = 0;
     this.machines = { scrap_bot: 1 };
+    this.coreStats = {};
     this.upgrades = {};
 
     if (this.rebLvl('r_keep_t1') > 0) {
@@ -733,6 +832,7 @@ class GameEngine {
       totalShardsEarned: this.totalShardsEarned,
       reboots: this.reboots,
       machines: this.machines,
+      coreStats: this.coreStats,
       upgrades: this.upgrades,
       rebootUpgrades: this.rebootUpgrades,
       achievements: this.achievements,
@@ -756,6 +856,7 @@ class GameEngine {
       this.totalShardsEarned = Number(obj.totalShardsEarned) || 0;
       this.reboots = Number(obj.reboots) || 0;
       this.machines = Object.assign({ scrap_bot: 1 }, obj.machines || {});
+      this.coreStats = Object.assign({}, obj.coreStats || {});
       this.upgrades = obj.upgrades || {};
       this.rebootUpgrades = obj.rebootUpgrades || {};
       this.achievements = obj.achievements || {};
